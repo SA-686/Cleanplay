@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#090b0f" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>CleanPlay v3.2 — Good Lock-Style Minimal Spotify Player</title>
+  <title>CleanPlay v4 — Modern Minimal Spotify Player</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -16,7 +16,7 @@
     :root {
       color-scheme: dark;
       --bg-main: #090b0f;
-      --bg-glass: rgba(16, 20, 27, 0.86);
+      --bg-glass: rgba(16, 20, 27, 0.88);
       --accent: #10b981;
       --accent-rgb: 16, 185, 129;
       --accent-text: #6ee7b7;
@@ -46,18 +46,27 @@
     .accent-text { color: var(--accent-text); }
     .accent-soft {
       background-color: rgba(var(--accent-rgb), 0.16);
-      border-color: rgba(var(--accent-rgb), 0.38);
+      border-color: rgba(var(--accent-rgb), 0.42);
       color: var(--accent-text);
     }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-    /* Compact Row Mode */
-    body.density-compact .track-row { padding-top: 0.375rem; padding-bottom: 0.375rem; }
+    body.density-compact .track-row { padding-top: 0.35rem; padding-bottom: 0.35rem; }
     body.density-compact .track-thumb { width: 2rem; height: 2rem; }
     body.density-compact .playlist-card { padding: 0.45rem 0.65rem; }
 
-    /* Sliders */
+    /* Highlight pulse when jumping to a song in another playlist */
+    @keyframes highlightFlash {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.9), 0 0 24px rgba(var(--accent-rgb), 0.35); }
+      50% { box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.45), 0 0 12px rgba(var(--accent-rgb), 0.15); }
+    }
+    .highlight-pulse {
+      animation: highlightFlash 1.1s ease-in-out 3;
+      background-color: rgba(var(--accent-rgb), 0.22) !important;
+      border-color: rgba(var(--accent-rgb), 0.8) !important;
+    }
+
     input[type="range"].clean-slider {
       -webkit-appearance: none;
       appearance: none;
@@ -67,7 +76,7 @@
     input[type="range"].clean-slider::-webkit-slider-runnable-track {
       height: 4px;
       border-radius: 9999px;
-      background: rgba(255, 255, 255, 0.15);
+      background: rgba(255, 255, 255, 0.16);
     }
     input[type="range"].clean-slider::-webkit-slider-thumb {
       -webkit-appearance: none;
@@ -78,6 +87,21 @@
       background: var(--accent);
       margin-top: -5px;
       box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.22);
+    }
+
+    /* Color Wheel Input Styling */
+    input[type="color"].color-wheel-input {
+      -webkit-appearance: none;
+      appearance: none;
+      border: none;
+      padding: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="color"].color-wheel-input::-webkit-color-swatch-wrapper { padding: 0; }
+    input[type="color"].color-wheel-input::-webkit-color-swatch {
+      border: 2px solid rgba(255,255,255,0.25);
+      border-radius: 9999px;
     }
 
     @keyframes eqBounce {
@@ -105,6 +129,9 @@
       opacity: 1;
       pointer-events: auto;
     }
+    #sheetArt {
+      will-change: transform, opacity;
+    }
   </style>
 </head>
 <body class="h-[100dvh] overflow-hidden flex flex-col text-zinc-100">
@@ -113,10 +140,10 @@
   <div id="ambientGlow" class="pointer-events-none fixed inset-x-0 top-0 h-72 opacity-30 transition-all duration-700" style="background: radial-gradient(ellipse at 50% -10%, rgba(var(--accent-rgb), 0.38), transparent 70%);"></div>
 
   <!-- Top App Bar -->
-  <header class="sticky top-0 z-30 glass border-b border-white/[0.06]">
+  <header class="relative z-30 shrink-0 glass border-b border-white/[0.06]">
     <div class="max-w-2xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2.5 min-w-0">
-        <button id="backBtn" type="button" class="hidden w-9 h-9 -ml-1.5 rounded-full flex items-center justify-center text-zinc-200 hover:bg-white/10 active:scale-95 transition" aria-label="Back to Library">
+        <button id="backBtn" type="button" class="hidden w-9 h-9 -ml-1.5 rounded-full flex items-center justify-center text-zinc-200 hover:bg-white/10 active:scale-95 transition" aria-label="Go back">
           <i data-lucide="chevron-left" class="w-5 h-5"></i>
         </button>
         <div id="brandIcon" class="w-9 h-9 rounded-xl accent-bg flex items-center justify-center shrink-0 shadow-lg">
@@ -133,8 +160,8 @@
           <span id="deviceDot" class="w-2 h-2 rounded-full accent-bg shrink-0"></span>
           <span id="deviceLabel" class="hidden sm:inline max-w-[110px] truncate">This Phone</span>
         </button>
-        <button id="themeBtn" type="button" class="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.08] flex items-center justify-center text-zinc-300 active:scale-95 transition" title="Customize (Theme & Rules)" aria-label="Customize appearance and rules">
-          <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+        <button id="themeBtn" type="button" class="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.08] flex items-center justify-center text-zinc-300 active:scale-95 transition" title="Customize Colors & Rules" aria-label="Customize">
+          <i data-lucide="palette" class="w-4 h-4"></i>
         </button>
         <button id="connectBtn" type="button" class="h-9 px-3 rounded-full accent-bg hover:opacity-90 text-zinc-950 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition">
           <i data-lucide="plug" class="w-3.5 h-3.5"></i>
@@ -144,8 +171,8 @@
     </div>
   </header>
 
-  <!-- Persistent Loop Lock / Shuffle / Sleep Strip -->
-  <div class="relative z-20 border-b border-white/[0.05] bg-white/[0.015]">
+  <!-- Persistent Status Strip -->
+  <div class="relative z-20 shrink-0 border-b border-white/[0.05] bg-white/[0.015]">
     <div class="max-w-2xl mx-auto px-4 py-2 flex items-center justify-between gap-2 text-xs">
       <div class="flex items-center gap-1.5 min-w-0 overflow-x-auto no-scrollbar">
         <button id="loopStripBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold border shrink-0 active:scale-95 transition accent-soft">
@@ -168,24 +195,22 @@
     </div>
   </div>
 
-  <!-- Main Content Area (Only 2 Tabs: Library & Search) -->
-  <main class="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain max-w-2xl w-full mx-auto px-4 pt-3.5 pb-6">
+  <!-- Scrollable Main Area (ONLY this container scrolls — player never moves!) -->
+  <main id="mainScroll" class="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain max-w-2xl w-full mx-auto px-4 pt-3.5 pb-6">
 
-    <!-- Phone Audio Unlock Banner -->
+    <!-- Phone Audio Notice Banner -->
     <div id="audioBanner" class="hidden mb-3.5 p-3.5 rounded-2xl border flex items-center justify-between gap-3 accent-soft">
       <div class="min-w-0">
         <p id="audioBannerTitle" class="text-xs font-semibold">Tap Enable for Phone Audio</p>
-        <p id="audioBannerSub" class="text-[11px] opacity-80 mt-0.5">Unlocks Chrome audio so songs play out of your S23 Ultra speakers/headphones instead of another device.</p>
+        <p id="audioBannerSub" class="text-[11px] opacity-80 mt-0.5">Unlocks browser audio so songs play directly through your phone.</p>
       </div>
-      <button id="enablePhoneAudioBtn" type="button" class="h-8 px-3 rounded-full accent-bg text-zinc-950 text-xs font-bold shrink-0 active:scale-95 transition">
-        Enable
-      </button>
+      <button id="enablePhoneAudioBtn" type="button" class="h-8 px-3 rounded-full accent-bg text-zinc-950 text-xs font-bold shrink-0 active:scale-95 transition">Enable</button>
     </div>
 
-    <!-- ==================== TAB 1: LIBRARY (Playlists or Single Playlist) ==================== -->
+    <!-- ==================== TAB: LIBRARY (Playlists / Tracklist / Artist / Album) ==================== -->
     <div id="libraryTab">
-      <!-- Filter + Sort Bar -->
-      <div class="flex items-center gap-2 mb-3.5">
+      <!-- Filter + Sort Bar (shown on Playlists & Playlist Tracks) -->
+      <div id="libraryControlsBar" class="flex items-center gap-2 mb-3.5">
         <div class="relative flex-1 min-w-0">
           <i data-lucide="filter" class="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
           <input id="filterInput" type="text" placeholder="Filter playlists..." autocomplete="off" class="w-full h-10 pl-10 pr-8 rounded-xl bg-white/[0.05] border border-white/[0.08] focus:border-white/25 focus:outline-none text-sm text-zinc-100 placeholder:text-zinc-500 transition" />
@@ -199,19 +224,19 @@
         </div>
       </div>
 
-      <!-- Library Overview: Liked Songs + Pinned + All Playlists -->
+      <!-- Sub-view 1: Playlists -->
       <section id="playlistsView" class="space-y-4">
         <div id="pinnedSection" class="hidden">
           <p class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2 px-0.5">Pinned</p>
           <div id="pinnedGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
         </div>
         <div>
-          <p id="allPlaylistsHeading" class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2 px-0.5">Your Library</p>
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2 px-0.5">Your Library</p>
           <div id="playlistsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
         </div>
       </section>
 
-      <!-- Single Playlist Tracklist View -->
+      <!-- Sub-view 2: Playlist Tracklist -->
       <section id="tracksView" class="hidden">
         <div class="mb-3.5 p-4 rounded-2xl glass-card">
           <div class="flex items-center justify-between gap-3">
@@ -224,7 +249,7 @@
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              <button id="playlistExportBtn" type="button" class="w-10 h-10 rounded-full bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-zinc-200 flex items-center justify-center active:scale-95 transition" title="Export or copy this playlist's songs" aria-label="Export playlist">
+              <button id="playlistExportBtn" type="button" class="w-10 h-10 rounded-full bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-zinc-200 flex items-center justify-center active:scale-95 transition" title="Export playlist songs" aria-label="Export playlist">
                 <i data-lucide="download" class="w-4 h-4"></i>
               </button>
               <button id="playAllBtn" type="button" class="w-12 h-12 rounded-full accent-bg text-zinc-950 flex items-center justify-center active:scale-95 transition shadow-lg" aria-label="Play playlist">
@@ -233,15 +258,52 @@
             </div>
           </div>
         </div>
-
         <div id="apiNotice" class="hidden mb-3.5 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 leading-relaxed"></div>
         <div id="tracksList" class="space-y-1"></div>
       </section>
+
+      <!-- Sub-view 3: Artist Page -->
+      <section id="artistView" class="hidden">
+        <div class="mb-4 p-4 rounded-2xl glass-card flex items-center gap-4">
+          <div id="artistAvatar" class="w-16 h-16 rounded-full bg-zinc-800 shrink-0 overflow-hidden flex items-center justify-center shadow-xl"></div>
+          <div class="min-w-0">
+            <p class="text-[10px] uppercase tracking-widest accent-text font-semibold">Artist</p>
+            <h2 id="artistNameTitle" class="text-xl font-bold tracking-tight truncate">Artist</h2>
+            <p id="artistMeta" class="text-xs text-zinc-400 mt-0.5 truncate"></p>
+          </div>
+        </div>
+        <div id="artistSongsBlock" class="mb-5">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2 px-0.5">Popular Songs</p>
+          <div id="artistTracksList" class="space-y-1"></div>
+        </div>
+        <div id="artistAlbumsBlock">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2 px-0.5">Albums & Singles</p>
+          <div id="artistAlbumsGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+        </div>
+      </section>
+
+      <!-- Sub-view 4: Original Album View -->
+      <section id="albumView" class="hidden">
+        <div class="mb-4 p-4 rounded-2xl glass-card flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3.5 min-w-0">
+            <div id="albumHeroArt" class="w-16 h-16 rounded-2xl bg-zinc-800 shrink-0 overflow-hidden flex items-center justify-center shadow-xl"></div>
+            <div class="min-w-0">
+              <p class="text-[10px] uppercase tracking-widest accent-text font-semibold">Original Album</p>
+              <h2 id="albumHeroTitle" class="text-lg font-bold tracking-tight truncate">Album</h2>
+              <button id="albumArtistLink" type="button" class="text-xs text-zinc-300 hover:underline truncate mt-0.5 text-left"></button>
+            </div>
+          </div>
+          <button id="playAlbumBtn" type="button" class="w-12 h-12 rounded-full accent-bg text-zinc-950 flex items-center justify-center shrink-0 active:scale-95 transition shadow-lg" aria-label="Play album">
+            <i data-lucide="play" class="w-5 h-5 fill-current ml-0.5"></i>
+          </button>
+        </div>
+        <div id="albumTracksList" class="space-y-1"></div>
+      </section>
     </div>
 
-    <!-- ==================== TAB 2: LIVE SPOTIFY CATALOG SEARCH ==================== -->
+    <!-- ==================== TAB: SEARCH (Left Tab) ==================== -->
     <div id="searchTab" class="hidden">
-      <div class="flex items-center gap-2 mb-4">
+      <div class="flex items-center gap-2 mb-3.5">
         <div class="relative flex-1 min-w-0">
           <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
           <input id="catalogSearchInput" type="text" placeholder="Search any song or artist on Spotify..." autocomplete="off" class="w-full h-11 pl-10 pr-9 rounded-xl bg-white/[0.06] border border-white/[0.1] focus:border-white/30 focus:outline-none text-sm text-zinc-100 placeholder:text-zinc-500 transition" />
@@ -249,20 +311,18 @@
             <i data-lucide="x" class="w-4 h-4"></i>
           </button>
         </div>
-        <button id="runSearchBtn" type="button" class="h-11 px-4 rounded-xl accent-bg text-zinc-950 text-xs font-bold shrink-0 active:scale-95 transition">
-          Search
-        </button>
+        <button id="runSearchBtn" type="button" class="h-11 px-4 rounded-xl accent-bg text-zinc-950 text-xs font-bold shrink-0 active:scale-95 transition">Search</button>
       </div>
-      <div id="searchStatus" class="text-xs text-zinc-400 mb-3 px-0.5">Search for any song to play it immediately or tap + to add it to Up Next.</div>
+      <div id="searchStatus" class="text-xs text-zinc-400 mb-3 px-0.5">Search for songs to play, queue next, or add directly to any of your playlists.</div>
       <div id="searchResults" class="space-y-1.5"></div>
     </div>
   </main>
 
-  <!-- Fixed App-Shell Mini-Player + Bottom Thumb-Zone 2-Tab Navigation -->
+  <!-- Fixed App-Shell Bottom Dock (NEVER moves when dragging!) -->
   <div class="relative z-40 shrink-0 border-t border-white/[0.06]" style="background-color: var(--bg-main);">
-    <div class="max-w-2xl mx-auto px-3 pb-2">
+    <div class="max-w-2xl mx-auto px-3 pt-2 pb-2">
       <!-- Mini Player Card -->
-      <div class="glass rounded-2xl border border-white/[0.1] shadow-2xl shadow-black/70 overflow-hidden mb-2">
+      <div class="glass rounded-2xl border border-white/[0.1] shadow-xl overflow-hidden mb-2">
         <div class="h-0.5 w-full bg-white/[0.08]">
           <div id="miniProgressBar" class="h-full accent-bg transition-all duration-300" style="width: 0%;"></div>
         </div>
@@ -277,12 +337,8 @@
             </div>
           </button>
           <div class="flex items-center gap-1 shrink-0">
-            <button id="miniLoopBtn" type="button" class="w-9 h-9 rounded-full flex items-center justify-center border transition active:scale-95" aria-label="Cycle Loop Lock">
-              <i id="miniLoopIcon" data-lucide="repeat" class="w-4 h-4"></i>
-            </button>
-            <button id="miniPlayBtn" type="button" class="w-10 h-10 rounded-full bg-white hover:bg-zinc-200 text-zinc-950 flex items-center justify-center active:scale-95 transition shadow-md" aria-label="Play or pause">
-              <i id="miniPlayIcon" data-lucide="play" class="w-5 h-5 fill-current ml-0.5"></i>
-            </button>
+            <button id="miniLoopBtn" type="button" class="w-9 h-9 rounded-full flex items-center justify-center border transition active:scale-95" aria-label="Cycle Loop Lock"></button>
+            <button id="miniPlayBtn" type="button" class="w-10 h-10 rounded-full bg-white hover:bg-zinc-200 text-zinc-950 flex items-center justify-center active:scale-95 transition shadow-md" aria-label="Play"></button>
             <button id="miniNextBtn" type="button" class="w-9 h-9 rounded-full flex items-center justify-center text-zinc-200 hover:bg-white/10 active:scale-95 transition" aria-label="Next track">
               <i data-lucide="skip-forward" class="w-4 h-4 fill-current"></i>
             </button>
@@ -290,61 +346,72 @@
         </div>
       </div>
 
-      <!-- 2-Tab Thumb-Zone Nav (Library + Search ONLY) -->
+      <!-- 2-Tab Nav: SEARCH on LEFT, LIBRARY on RIGHT -->
       <nav class="glass rounded-2xl border border-white/[0.08] p-1 grid grid-cols-2 gap-1">
-        <button id="navLibraryBtn" type="button" class="h-10 rounded-xl flex items-center justify-center gap-2 text-xs font-semibold transition accent-soft">
-          <i data-lucide="library" class="w-4 h-4"></i>
-          <span>Library</span>
-        </button>
         <button id="navSearchBtn" type="button" class="h-10 rounded-xl flex items-center justify-center gap-2 text-xs font-semibold text-zinc-400 hover:text-zinc-200 transition">
           <i data-lucide="search" class="w-4 h-4"></i>
           <span>Search</span>
+        </button>
+        <button id="navLibraryBtn" type="button" class="h-10 rounded-xl flex items-center justify-center gap-2 text-xs font-semibold transition accent-soft border">
+          <i data-lucide="library" class="w-4 h-4"></i>
+          <span>Library</span>
         </button>
       </nav>
     </div>
   </div>
 
-  <!-- Full-Screen Now Playing Sheet (Swipe Left/Right to Skip, Swipe Down to Close) -->
+  <!-- Full-Screen Now Playing Sheet (Fixed 100dvh, Interactive Sliding Swipe Art) -->
   <div id="fullPlayerSheet" class="sheet-closed fixed inset-0 h-[100dvh] overflow-hidden touch-none z-50 flex flex-col" style="background-color: var(--bg-main);">
-    <div id="sheetGlow" class="pointer-events-none absolute inset-x-0 top-0 h-96 opacity-40" style="background: radial-gradient(circle at 50% 15%, rgba(var(--accent-rgb), 0.4), transparent 72%);"></div>
+    <div id="sheetGlow" class="pointer-events-none absolute inset-x-0 top-0 h-96 opacity-40" style="background: radial-gradient(circle at 50% 15%, rgba(var(--accent-rgb), 0.42), transparent 72%);"></div>
 
-    <div class="relative z-10 max-w-md w-full mx-auto flex-1 flex flex-col justify-between px-6 pt-4 pb-6 overflow-hidden">
-      <!-- Top Bar -->
-      <div class="flex items-center justify-between">
-        <button id="collapsePlayerBtn" type="button" class="w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-zinc-300 hover:bg-white/10 active:scale-95 transition" aria-label="Close player">
+    <div class="relative z-10 max-w-md w-full mx-auto flex-1 flex flex-col justify-between px-6 pt-4 pb-5 overflow-hidden">
+      <!-- Top Bar: Close | View Original Album | Sleep Timer -->
+      <div class="flex items-center justify-between gap-2">
+        <button id="collapsePlayerBtn" type="button" class="w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-zinc-300 hover:bg-white/10 active:scale-95 transition shrink-0" aria-label="Close player">
           <i data-lucide="chevron-down" class="w-6 h-6"></i>
         </button>
-        <div class="text-center min-w-0 px-2">
-          <p class="text-[10px] uppercase tracking-widest text-zinc-400 font-semibold">Now Playing</p>
-          <p id="sheetContext" class="text-xs font-medium text-zinc-200 truncate">Library</p>
-        </div>
-        <button id="sleepBtn" type="button" class="w-10 h-10 -mr-2 rounded-full flex items-center justify-center text-zinc-300 hover:bg-white/10 active:scale-95 transition" title="Sleep Timer" aria-label="Sleep Timer">
+        <button id="viewAlbumTopBtn" type="button" class="h-8 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 text-xs font-semibold text-zinc-100 flex items-center gap-1.5 active:scale-95 transition truncate">
+          <i data-lucide="disc" class="w-3.5 h-3.5 accent-text shrink-0"></i>
+          <span class="truncate">View Original Album</span>
+        </button>
+        <button id="sleepBtn" type="button" class="w-10 h-10 -mr-2 rounded-full flex items-center justify-center text-zinc-300 hover:bg-white/10 active:scale-95 transition shrink-0" title="Sleep Timer" aria-label="Sleep Timer">
           <i data-lucide="moon" class="w-5 h-5"></i>
         </button>
       </div>
 
-      <!-- Swipeable Album Art -->
-      <div id="swipeArea" class="my-auto py-3 flex flex-col items-center select-none">
-        <div id="sheetArt" class="w-60 h-60 sm:w-68 sm:h-68 rounded-3xl bg-zinc-900 border border-white/10 shadow-2xl shadow-black/80 flex items-center justify-center overflow-hidden">
+      <!-- Interactive Sliding Swipe Album Art -->
+      <div id="swipeArea" class="my-auto py-2 flex flex-col items-center select-none overflow-visible">
+        <div id="sheetArt" class="w-60 h-60 sm:w-64 sm:h-64 rounded-3xl bg-zinc-900 border border-white/10 shadow-2xl shadow-black/80 flex items-center justify-center overflow-hidden">
           <i data-lucide="music" class="w-16 h-16 text-zinc-600"></i>
         </div>
-        <p class="text-[10px] text-zinc-500 mt-2.5">Swipe art left/right to skip · swipe down to close</p>
+        <p id="swipeHint" class="text-[10px] text-zinc-500 mt-2.5">Slide art left/right to change song · swipe down to close</p>
       </div>
 
-      <!-- Metadata + Heart + Controls + Volume -->
+      <!-- Song Title (non-clickable) + Artist Name (clickable -> Artist Page) + Quick Actions -->
       <div>
-        <div class="flex items-center justify-between gap-3 mb-3.5">
-          <div class="min-w-0">
+        <div class="flex items-start justify-between gap-2 mb-3">
+          <div class="min-w-0 flex-1">
             <h2 id="sheetTitle" class="text-xl font-bold tracking-tight text-white truncate">Nothing playing</h2>
-            <p id="sheetArtist" class="text-sm text-zinc-400 truncate mt-0.5">Pick a playlist or song</p>
+            <button id="sheetArtistBtn" type="button" class="text-sm accent-text hover:underline truncate mt-0.5 text-left max-w-full flex items-center gap-1" title="Open artist page">
+              <span id="sheetArtistText" class="truncate">Pick a playlist or song</span>
+              <i data-lucide="chevron-right" class="w-3.5 h-3.5 shrink-0 opacity-75"></i>
+            </button>
           </div>
-          <button id="heartBtn" type="button" class="w-10 h-10 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 shrink-0 active:scale-90 transition" aria-label="Save to Liked Songs" title="Save to Liked Songs">
-            <i id="heartIcon" data-lucide="heart" class="w-5 h-5"></i>
-          </button>
+          <div class="flex items-center gap-1 shrink-0">
+            <button id="findInPlaylistsBtn" type="button" class="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-zinc-200 active:scale-90 transition" title="Find & highlight this song in your playlists" aria-label="Find song in playlists">
+              <i data-lucide="list-checks" class="w-4 h-4"></i>
+            </button>
+            <button id="addCurrentToPlBtn" type="button" class="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-zinc-200 active:scale-90 transition" title="Add song to a playlist" aria-label="Add to playlist">
+              <i data-lucide="folder-plus" class="w-4 h-4"></i>
+            </button>
+            <button id="heartBtn" type="button" class="w-9 h-9 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 active:scale-90 transition" aria-label="Save to Liked Songs" title="Save to Liked Songs">
+              <i id="heartIcon" data-lucide="heart" class="w-5 h-5"></i>
+            </button>
+          </div>
         </div>
 
-        <!-- Seek Slider -->
-        <div class="mb-4">
+        <!-- 1-Second Live Seek Slider -->
+        <div class="mb-3.5">
           <input id="seekBar" type="range" min="0" max="100" value="0" class="clean-slider w-full h-5" aria-label="Seek track" />
           <div class="flex justify-between text-[11px] tabular-nums text-zinc-400 mt-0.5">
             <span id="timeElapsed">0:00</span>
@@ -352,32 +419,31 @@
           </div>
         </div>
 
-        <!-- Main Transport -->
-        <div class="flex items-center justify-between mb-4">
+        <!-- Transport Controls -->
+        <div class="flex items-center justify-between mb-3.5">
           <button id="shuffleBtn" type="button" class="w-11 h-11 rounded-full flex items-center justify-center text-zinc-400 hover:text-white active:scale-95 transition" aria-label="Toggle shuffle">
             <i data-lucide="shuffle" class="w-5 h-5"></i>
           </button>
           <button id="prevBtn" type="button" class="w-12 h-12 rounded-full flex items-center justify-center text-white hover:bg-white/10 active:scale-95 transition" aria-label="Previous track">
             <i data-lucide="skip-back" class="w-7 h-7 fill-current"></i>
           </button>
-          <button id="playPauseBtn" type="button" class="w-16 h-16 rounded-full bg-white hover:bg-zinc-200 text-zinc-950 flex items-center justify-center active:scale-95 transition shadow-xl" aria-label="Play or pause">
-            <i id="playPauseIcon" data-lucide="play" class="w-7 h-7 fill-current ml-0.5"></i>
-          </button>
+          <button id="playPauseBtn" type="button" class="w-16 h-16 rounded-full bg-white hover:bg-zinc-200 text-zinc-950 flex items-center justify-center active:scale-95 transition shadow-xl" aria-label="Play"></button>
           <button id="nextBtn" type="button" class="w-12 h-12 rounded-full flex items-center justify-center text-white hover:bg-white/10 active:scale-95 transition" aria-label="Next track">
             <i data-lucide="skip-forward" class="w-7 h-7 fill-current"></i>
           </button>
-          <button id="loopBtn" type="button" class="w-11 h-11 rounded-full flex items-center justify-center border transition active:scale-95" aria-label="Cycle Loop Lock">
-            <i id="loopIcon" data-lucide="repeat" class="w-5 h-5"></i>
-          </button>
+          <button id="loopBtn" type="button" class="w-11 h-11 rounded-full flex items-center justify-center border transition active:scale-95" aria-label="Cycle Loop Lock"></button>
         </div>
 
-        <!-- Good Lock Sound Assistant-style Fine Volume Bar -->
-        <div class="flex items-center gap-2 mb-3.5 px-1">
-          <button id="volDownBtn" type="button" class="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-zinc-300 text-xs font-bold active:scale-95" aria-label="Volume down 5%">-</button>
-          <i data-lucide="volume-2" class="w-4 h-4 text-zinc-400 shrink-0"></i>
-          <input id="volumeBar" type="range" min="0" max="100" value="95" class="clean-slider flex-1 h-4" aria-label="Volume" />
-          <span id="volumeLabel" class="text-[11px] tabular-nums text-zinc-400 w-8 text-right">95%</span>
-          <button id="volUpBtn" type="button" class="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-zinc-300 text-xs font-bold active:scale-95" aria-label="Volume up 5%">+</button>
+        <!-- Independent Player Volume Bar (Works on Browser Audio / Desktop / Speakers) -->
+        <div class="mb-3 px-1">
+          <div class="flex items-center gap-2">
+            <button id="volDownBtn" type="button" class="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-zinc-300 text-xs font-bold active:scale-95" aria-label="Volume down 5%">-</button>
+            <i data-lucide="volume-2" class="w-4 h-4 text-zinc-400 shrink-0"></i>
+            <input id="volumeBar" type="range" min="0" max="100" value="95" class="clean-slider flex-1 h-4" aria-label="Independent player volume" />
+            <span id="volumeLabel" class="text-[11px] tabular-nums text-zinc-400 w-8 text-right">95%</span>
+            <button id="volUpBtn" type="button" class="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-zinc-300 text-xs font-bold active:scale-95" aria-label="Volume up 5%">+</button>
+          </div>
+          <p id="volumeHint" class="hidden text-[10px] text-amber-300/90 mt-1 text-center">Spotify blocks remote volume on the mobile Spotify app — switch to This Phone (Browser Audio) for independent VLC-style volume.</p>
         </div>
 
         <!-- Bottom Output & Loop Status -->
@@ -392,62 +458,63 @@
     </div>
   </div>
 
-  <!-- ==================== EXPORT / BACKUP MODAL ==================== -->
-  <div id="exportModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="w-full sm:max-w-md bg-[#12161f] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5">
+  <!-- ==================== ADD TO PLAYLIST MODAL ==================== -->
+  <div id="addToPlModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full sm:max-w-sm bg-[#12161f] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 max-h-[80vh] flex flex-col">
       <div class="flex items-center justify-between mb-2">
-        <h2 id="exportModalTitle" class="text-base font-bold">Export Song List</h2>
-        <button id="closeExportModal" type="button" class="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10" aria-label="Close export modal">
+        <h2 class="text-base font-bold">Add to Playlist</h2>
+        <button id="closeAddToPlModal" type="button" class="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10" aria-label="Close">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
-      <p id="exportModalSub" class="text-xs text-zinc-400 mb-3.5 leading-relaxed">Save your track list as a CSV for transfer tools (Soundiiz, TuneMyMusic, FreeYourMusic) or copy/download a clean text backup.</p>
-
-      <label class="flex items-center gap-2.5 mb-4 p-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08] text-xs text-zinc-200 cursor-pointer">
-        <input id="dedupeExportChk" type="checkbox" checked class="w-4 h-4 accent-emerald-500 rounded" />
-        <span>Remove duplicate songs automatically</span>
-      </label>
-
-      <div class="grid grid-cols-1 gap-2">
-        <button id="exportCsvBtn" type="button" class="h-11 px-4 rounded-xl accent-bg text-zinc-950 font-bold text-xs flex items-center justify-center gap-2 active:scale-[0.98] transition">
-          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
-          <span>Download CSV (For Platform Transfer)</span>
-        </button>
-        <button id="copyListBtn" type="button" class="h-10 px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.12] text-zinc-100 font-semibold text-xs flex items-center justify-center gap-2 active:scale-[0.98] transition">
-          <i data-lucide="copy" class="w-4 h-4"></i>
-          <span>Copy "Artist - Song" List to Clipboard</span>
-        </button>
-        <div class="grid grid-cols-2 gap-2">
-          <button id="exportTxtBtn" type="button" class="h-10 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-200 font-medium text-xs flex items-center justify-center gap-1.5 transition">
-            <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
-            <span>Download .TXT</span>
-          </button>
-          <button id="exportJsonBtn" type="button" class="h-10 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-200 font-medium text-xs flex items-center justify-center gap-1.5 transition">
-            <i data-lucide="braces" class="w-3.5 h-3.5"></i>
-            <span>Download .JSON</span>
-          </button>
-        </div>
-      </div>
+      <p id="addToPlSongLabel" class="text-xs text-zinc-400 mb-3 truncate"></p>
+      <div id="addToPlList" class="space-y-1.5 overflow-y-auto flex-1"></div>
     </div>
   </div>
 
-  <!-- ==================== GOOD LOCK CUSTOMIZATION DRAWER ==================== -->
+  <!-- ==================== FIND SONG IN PLAYLISTS MODAL ==================== -->
+  <div id="inPlaylistsModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full sm:max-w-sm bg-[#12161f] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 max-h-[80vh] flex flex-col">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-base font-bold">Found in Playlists</h2>
+        <button id="closeInPlModal" type="button" class="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10" aria-label="Close">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <p id="inPlSongLabel" class="text-xs text-zinc-400 mb-3 truncate"></p>
+      <div id="inPlList" class="space-y-1.5 overflow-y-auto flex-1"></div>
+    </div>
+  </div>
+
+  <!-- ==================== COLOR WHEEL + SHADE GRID CUSTOMIZATION DRAWER ==================== -->
   <div id="themeModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="w-full sm:max-w-md bg-[#12161f] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 max-h-[88vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-3.5">
-        <h2 class="text-base font-bold">Customize CleanPlay</h2>
+        <h2 class="text-base font-bold">Customize Colors & Behavior</h2>
         <button id="closeThemeModal" type="button" class="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10" aria-label="Close customization">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
 
-      <!-- Accent Colors (Theme Park style) -->
-      <div class="mb-4">
-        <p class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">Accent Color</p>
-        <div id="accentSwatches" class="flex items-center gap-2.5"></div>
+      <!-- Color Wheel + Exact Hex Picker -->
+      <div class="mb-4 p-3 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <input id="colorWheelInput" type="color" value="#10b981" class="color-wheel-input w-11 h-11 rounded-full shrink-0" aria-label="Exact accent color wheel" />
+          <div>
+            <p class="text-xs font-semibold text-zinc-100">Color Wheel</p>
+            <p class="text-[11px] text-zinc-400">Pick any exact custom shade</p>
+          </div>
+        </div>
+        <span id="hexBadge" class="px-2.5 py-1 rounded-lg bg-black/40 border border-white/10 text-xs font-mono text-zinc-200 uppercase">#10B981</span>
       </div>
 
-      <!-- Background & Density -->
+      <!-- 24-Shade Precision Color Grid -->
+      <div class="mb-4">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">Shade Grid</p>
+        <div id="shadeGrid" class="grid grid-cols-6 gap-2"></div>
+      </div>
+
+      <!-- OLED & Density -->
       <div class="grid grid-cols-2 gap-2.5 mb-4">
         <button id="oledToggleBtn" type="button" class="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.08] text-left transition">
           <p class="text-xs font-semibold text-zinc-100">OLED Pure Black</p>
@@ -459,22 +526,57 @@
         </button>
       </div>
 
-      <!-- Behavior Rules -->
+      <!-- Rules -->
       <div class="space-y-2">
         <label class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-white/[0.04] border border-white/[0.08] cursor-pointer">
           <div>
             <p class="text-xs font-semibold text-zinc-100">Per-Playlist Memory</p>
-            <p class="text-[11px] text-zinc-400">Remember Loop, Shuffle & Sort separately per playlist</p>
+            <p class="text-[11px] text-zinc-400">Remember Loop, Shuffle & Sort per playlist</p>
           </div>
           <input id="perPlaylistRuleChk" type="checkbox" class="w-4 h-4 accent-emerald-500" />
         </label>
         <label class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-white/[0.04] border border-white/[0.08] cursor-pointer">
           <div>
             <p class="text-xs font-semibold text-zinc-100">True No-Repeat Shuffle</p>
-            <p class="text-[11px] text-zinc-400">Use local Fisher-Yates shuffle instead of Spotify's shuffle</p>
+            <p class="text-[11px] text-zinc-400">Local Fisher-Yates shuffle instead of Spotify's</p>
           </div>
           <input id="trueShuffleChk" type="checkbox" class="w-4 h-4 accent-emerald-500" />
         </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== EXPORT MODAL ==================== -->
+  <div id="exportModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full sm:max-w-md bg-[#12161f] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5">
+      <div class="flex items-center justify-between mb-2">
+        <h2 id="exportModalTitle" class="text-base font-bold">Export Song List</h2>
+        <button id="closeExportModal" type="button" class="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10" aria-label="Close export modal">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <p id="exportModalSub" class="text-xs text-zinc-400 mb-3.5 leading-relaxed">Save as CSV for Soundiiz, TuneMyMusic, or FreeYourMusic, or copy as text.</p>
+      <label class="flex items-center gap-2.5 mb-4 p-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08] text-xs text-zinc-200 cursor-pointer">
+        <input id="dedupeExportChk" type="checkbox" checked class="w-4 h-4 accent-emerald-500 rounded" />
+        <span>Remove duplicate songs automatically</span>
+      </label>
+      <div class="grid grid-cols-1 gap-2">
+        <button id="exportCsvBtn" type="button" class="h-11 px-4 rounded-xl accent-bg text-zinc-950 font-bold text-xs flex items-center justify-center gap-2 active:scale-[0.98] transition">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+          <span>Download CSV (For Platform Transfer)</span>
+        </button>
+        <button id="copyListBtn" type="button" class="h-10 px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.12] text-zinc-100 font-semibold text-xs flex items-center justify-center gap-2 active:scale-[0.98] transition">
+          <i data-lucide="copy" class="w-4 h-4"></i>
+          <span>Copy "Artist - Song" List</span>
+        </button>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="exportTxtBtn" type="button" class="h-10 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-200 font-medium text-xs flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="file-text" class="w-3.5 h-3.5"></i><span>Download .TXT</span>
+          </button>
+          <button id="exportJsonBtn" type="button" class="h-10 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-200 font-medium text-xs flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="braces" class="w-3.5 h-3.5"></i><span>Download .JSON</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -484,7 +586,7 @@
     <div class="w-full sm:max-w-xs bg-[#12161f] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5">
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-base font-bold">Sleep Timer</h2>
-        <button id="closeSleepModal" type="button" class="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10" aria-label="Close sleep timer">
+        <button id="closeSleepModal" type="button" class="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10" aria-label="Close">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
@@ -499,21 +601,21 @@
     </div>
   </div>
 
-  <!-- ==================== CONNECT SPOTIFY MODAL ==================== -->
+  <!-- ==================== CONNECT MODAL ==================== -->
   <div id="connectModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="w-full sm:max-w-md bg-[#12161f] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-base font-bold">Connect Spotify</h2>
-        <button id="closeConnectModal" type="button" class="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10" aria-label="Close connect modal">
+        <button id="closeConnectModal" type="button" class="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10" aria-label="Close">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
       <div id="envWarning" class="hidden mb-3.5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 leading-relaxed">
-        <strong>Preview / local file detected:</strong> Open this file from your GitHub Pages <strong>https://</strong> link to sign in to Spotify.
+        <strong>Preview / local file detected:</strong> Open from your GitHub Pages <strong>https://</strong> link to sign in.
       </div>
-      <p class="text-xs text-zinc-400 mb-3 leading-relaxed">Note: CleanPlay v3 adds Liked Songs & Heart support—if you were already logged in on v2, tap <strong>Sign in with Spotify</strong> once to grant the updated library permission.</p>
+      <p class="text-xs text-zinc-400 mb-3 leading-relaxed">v4 adds "Add to Playlist" permissions—tap <strong>Sign in with Spotify</strong> once to update your token.</p>
       <div class="mb-3">
-        <label class="block text-[11px] font-medium text-zinc-400 mb-1">Your Redirect URI (exact match)</label>
+        <label class="block text-[11px] font-medium text-zinc-400 mb-1">Your Redirect URI</label>
         <div class="flex items-center gap-2">
           <input id="redirectUriField" type="text" readonly class="flex-1 h-9 px-3 rounded-xl bg-black/40 border border-white/10 text-xs text-zinc-300 font-mono truncate" />
           <button id="copyRedirectBtn" type="button" class="h-9 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-zinc-100 shrink-0 transition">Copy</button>
@@ -530,16 +632,16 @@
     </div>
   </div>
 
-  <!-- ==================== AUDIO OUTPUT PICKER MODAL ==================== -->
+  <!-- ==================== AUDIO OUTPUT MODAL ==================== -->
   <div id="deviceModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="w-full sm:max-w-sm bg-[#12161f] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5">
       <div class="flex items-center justify-between mb-2">
         <h2 class="text-base font-bold">Audio Output</h2>
-        <button id="closeDeviceModal" type="button" class="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10" aria-label="Close device picker">
+        <button id="closeDeviceModal" type="button" class="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10" aria-label="Close">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
-      <p class="text-xs text-zinc-400 mb-3 leading-relaxed">CleanPlay defaults to <strong class="text-zinc-200">This Phone (Browser Audio)</strong> so it plays through your phone speaker or Bluetooth and never hijacks your TV or Firestick.</p>
+      <p class="text-xs text-zinc-400 mb-3 leading-relaxed">Pick <strong class="text-zinc-200">This Phone (Browser Audio)</strong> for independent in-player volume, or your phone's Spotify app.</p>
       <div id="deviceList" class="space-y-2 mb-3 max-h-60 overflow-y-auto"></div>
       <button id="refreshDevicesBtn" type="button" class="w-full h-9 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-zinc-200 transition">Refresh Output List</button>
     </div>
@@ -552,7 +654,7 @@
 
   <script>
     // =========================================================================
-    // Safe Storage Helpers
+    // Storage & Color Helpers
     // =========================================================================
     const storage = {
       get(k, fb = null) { try { const v = window.localStorage.getItem(k); return v !== null ? v : fb; } catch { return fb; } },
@@ -562,63 +664,54 @@
       setJson(k, obj) { try { window.localStorage.setItem(k, JSON.stringify(obj)); } catch {} }
     };
 
-    const ACCENTS = [
-      { id: 'emerald', name: 'Emerald', hex: '#10b981', rgb: '16, 185, 129', text: '#6ee7b7' },
-      { id: 'cyan',    name: 'Cyan',    hex: '#06b6d4', rgb: '6, 182, 212',  text: '#67e8f9' },
-      { id: 'violet',  name: 'Violet',  hex: '#8b5cf6', rgb: '139, 92, 246', text: '#c4b5fd' },
-      { id: 'amber',   name: 'Amber',   hex: '#f59e0b', rgb: '245, 158, 11', text: '#fcd34d' },
-      { id: 'rose',    name: 'Rose',    hex: '#f43f5e', rgb: '244, 63, 94',  text: '#fda4af' }
+    const SHADE_GRID = [
+      '#10b981', '#34d399', '#059669', '#14b8a6', '#06b6d4', '#22d3ee',
+      '#0ea5e9', '#3b82f6', '#6366f1', '#8b5cf6', '#a855f7', '#d946ef',
+      '#ec4899', '#f43f5e', '#ef4444', '#f97316', '#f59e0b', '#eab308',
+      '#84cc16', '#22c55e', '#64748b', '#94a3b8', '#e2e8f0', '#ffffff'
     ];
 
+    function hexToRgb(hex) {
+      const clean = hex.replace('#', '');
+      const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
+      const n = parseInt(full, 16);
+      if (isNaN(n)) return [16, 185, 129];
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+
+    function lightenRgb([r, g, b], amt = 0.42) {
+      const mix = c => Math.min(255, Math.round(c + (255 - c) * amt));
+      return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
+    }
+
+    // =========================================================================
+    // Demo Data
+    // =========================================================================
     const DEMO_PLAYLISTS = [
       {
-        id: '__liked__',
-        name: 'Liked Songs',
-        owner: 'Your Library',
-        isLiked: true,
-        gradient: 'from-indigo-500 via-purple-600 to-fuchsia-700',
-        uri: 'spotify:collection:tracks',
+        id: '__liked__', name: 'Liked Songs', owner: 'Your Library', isLiked: true,
+        gradient: 'from-indigo-500 via-purple-600 to-fuchsia-700', uri: 'spotify:collection:tracks',
         tracks: [
-          { id: 't1', uri: 'spotify:track:t1', name: 'Midnight Highway', artist: 'Neon Echo', album: 'After Hours', durationMs: 214000, addedAt: '2026-12-27T12:00:00Z', gradient: 'from-emerald-500 to-cyan-800' },
-          { id: 't5', uri: 'spotify:track:t5', name: 'Iron Tempo', artist: 'Kinetix', album: 'Full Rep', durationMs: 179000, addedAt: '2026-12-25T12:00:00Z', gradient: 'from-amber-500 to-red-900' },
-          { id: 't8', uri: 'spotify:track:t8', name: 'Rain on Glass', artist: 'Quiet Tape', album: 'Windowseat', durationMs: 242000, addedAt: '2026-12-22T12:00:00Z', gradient: 'from-indigo-500 to-slate-900' }
+          { id: 't1', uri: 'spotify:track:t1', name: 'Midnight Highway', artist: 'Neon Echo', artistId: 'art-neon', album: 'After Hours', albumId: 'alb-after', durationMs: 214000, addedAt: '2026-12-27T12:00:00Z', gradient: 'from-emerald-500 to-cyan-800' },
+          { id: 't5', uri: 'spotify:track:t5', name: 'Iron Tempo', artist: 'Kinetix', artistId: 'art-kin', album: 'Full Rep', albumId: 'alb-rep', durationMs: 179000, addedAt: '2026-12-25T12:00:00Z', gradient: 'from-amber-500 to-red-900' }
         ]
       },
       {
-        id: 'demo-night-drive',
-        name: 'Late Night Drive',
-        owner: 'You',
-        gradient: 'from-emerald-500 to-teal-900',
-        uri: 'spotify:playlist:demo-night-drive',
+        id: 'demo-night-drive', name: 'Late Night Drive', owner: 'You', ownedByMe: true,
+        gradient: 'from-emerald-500 to-teal-900', uri: 'spotify:playlist:demo-night-drive',
         tracks: [
-          { id: 't1', uri: 'spotify:track:t1', name: 'Midnight Highway', artist: 'Neon Echo', album: 'After Hours', durationMs: 214000, addedAt: '2026-12-20T12:00:00Z', gradient: 'from-emerald-500 to-cyan-800' },
-          { id: 't2', uri: 'spotify:track:t2', name: 'City Lights Fade', artist: 'Velvet Pulse', album: 'Overpass', durationMs: 198000, addedAt: '2026-12-24T12:00:00Z', gradient: 'from-teal-500 to-slate-800' },
-          { id: 't3', uri: 'spotify:track:t3', name: 'Zero Distractions', artist: 'Static Bloom', album: 'Clean Signal', durationMs: 236000, addedAt: '2026-12-10T12:00:00Z', gradient: 'from-cyan-600 to-indigo-900' },
-          { id: 't4', uri: 'spotify:track:t4', name: '3 AM Static', artist: 'Chrome Coast', album: 'Nightshift', durationMs: 185000, addedAt: '2026-12-27T12:00:00Z', gradient: 'from-emerald-700 to-zinc-900' }
+          { id: 't1', uri: 'spotify:track:t1', name: 'Midnight Highway', artist: 'Neon Echo', artistId: 'art-neon', album: 'After Hours', albumId: 'alb-after', durationMs: 214000, addedAt: '2026-12-20T12:00:00Z', gradient: 'from-emerald-500 to-cyan-800' },
+          { id: 't2', uri: 'spotify:track:t2', name: 'City Lights Fade', artist: 'Neon Echo', artistId: 'art-neon', album: 'After Hours', albumId: 'alb-after', durationMs: 198000, addedAt: '2026-12-24T12:00:00Z', gradient: 'from-teal-500 to-slate-800' },
+          { id: 't3', uri: 'spotify:track:t3', name: 'Zero Distractions', artist: 'Static Bloom', artistId: 'art-static', album: 'Clean Signal', albumId: 'alb-signal', durationMs: 236000, addedAt: '2026-12-10T12:00:00Z', gradient: 'from-cyan-600 to-indigo-900' }
         ]
       },
       {
-        id: 'demo-gym',
-        name: 'Heavy Focus & Gym',
-        owner: 'You',
-        gradient: 'from-amber-500 to-orange-950',
-        uri: 'spotify:playlist:demo-gym',
+        id: 'demo-gym', name: 'Heavy Focus & Gym', owner: 'You', ownedByMe: true,
+        gradient: 'from-amber-500 to-orange-950', uri: 'spotify:playlist:demo-gym',
         tracks: [
-          { id: 't5', uri: 'spotify:track:t5', name: 'Iron Tempo', artist: 'Kinetix', album: 'Full Rep', durationMs: 179000, addedAt: '2026-11-15T12:00:00Z', gradient: 'from-amber-500 to-red-900' },
-          { id: 't6', uri: 'spotify:track:t6', name: 'No Skips Allowed', artist: 'Breakline', album: 'Momentum', durationMs: 205000, addedAt: '2026-12-01T12:00:00Z', gradient: 'from-orange-500 to-zinc-900' },
-          { id: 't7', uri: 'spotify:track:t7', name: 'Overdrive Loop', artist: 'Volt District', album: 'Surge', durationMs: 191000, addedAt: '2026-12-26T12:00:00Z', gradient: 'from-red-600 to-amber-950' }
-        ]
-      },
-      {
-        id: 'demo-chill',
-        name: '100-Hour Chill Vault',
-        owner: 'You',
-        gradient: 'from-indigo-500 to-slate-900',
-        uri: 'spotify:playlist:demo-chill',
-        tracks: [
-          { id: 't8', uri: 'spotify:track:t8', name: 'Rain on Glass', artist: 'Quiet Tape', album: 'Windowseat', durationMs: 242000, addedAt: '2026-10-05T12:00:00Z', gradient: 'from-indigo-500 to-slate-900' },
-          { id: 't9', uri: 'spotify:track:t9', name: 'Analog Drift', artist: 'Soft Circuit', album: 'Tape 04', durationMs: 221000, addedAt: '2026-12-18T12:00:00Z', gradient: 'from-violet-600 to-zinc-900' },
-          { id: 't10', uri: 'spotify:track:t10', name: 'Slow Morning Coffee', artist: 'Pine & Vinyl', album: 'Sunday', durationMs: 188000, addedAt: '2026-12-28T12:00:00Z', gradient: 'from-sky-600 to-slate-900' }
+          { id: 't5', uri: 'spotify:track:t5', name: 'Iron Tempo', artist: 'Kinetix', artistId: 'art-kin', album: 'Full Rep', albumId: 'alb-rep', durationMs: 179000, addedAt: '2026-11-15T12:00:00Z', gradient: 'from-amber-500 to-red-900' },
+          { id: 't1', uri: 'spotify:track:t1', name: 'Midnight Highway', artist: 'Neon Echo', artistId: 'art-neon', album: 'After Hours', albumId: 'alb-after', durationMs: 214000, addedAt: '2026-12-01T12:00:00Z', gradient: 'from-emerald-500 to-cyan-800' },
+          { id: 't7', uri: 'spotify:track:t7', name: 'Overdrive Loop', artist: 'Volt District', artistId: 'art-volt', album: 'Surge', albumId: 'alb-surge', durationMs: 191000, addedAt: '2026-12-26T12:00:00Z', gradient: 'from-red-600 to-amber-950' }
         ]
       }
     ];
@@ -641,7 +734,7 @@
     ];
 
     // =========================================================================
-    // App State
+    // State
     // =========================================================================
     const state = {
       mode: 'demo',
@@ -651,41 +744,42 @@
       userId: storage.get('cp_user_id', ''),
       userName: storage.get('cp_user_name', ''),
 
-      // Navigation (2 tabs: 'library' | 'search')
-      activeTab: storage.get('cp_tab', 'library'),
-      libraryView: storage.get('cp_view', 'playlists'), // 'playlists' | 'tracks'
+      activeTab: storage.get('cp_tab', 'library'), // 'search' | 'library'
+      libraryView: storage.get('cp_view', 'playlists'), // 'playlists' | 'tracks' | 'artist' | 'album'
       activePlaylistId: storage.get('cp_active_playlist', ''),
+      highlightedTrackId: null,
       filterQuery: '',
       playlistSort: storage.get('cp_playlist_sort', 'default'),
       trackSort: storage.get('cp_track_sort', 'default'),
 
-      // Good Lock Preferences
-      accentId: storage.get('cp_accent', 'emerald'),
+      // Artist & Album Sub-View State
+      viewingArtist: null, // { id, name, image, followers, tracks, albums }
+      viewingAlbum: null,  // { id, name, artist, artistId, image, uri, tracks }
+
+      // Customization
+      accentHex: storage.get('cp_accent_hex', '#10b981'),
       oledBlack: storage.get('cp_oled', 'false') === 'true',
       compactDensity: storage.get('cp_compact', 'false') === 'true',
       perPlaylistRulesEnabled: storage.get('cp_per_pl_rules', 'true') === 'true',
       trueShuffleEnabled: storage.get('cp_true_shuffle', 'true') === 'true',
       pinnedIds: storage.getJson('cp_pinned', ['demo-night-drive']),
-      playlistRules: storage.getJson('cp_pl_rules', {}), // { [playlistId]: { loopMode, shuffleOn, trackSort } }
+      playlistRules: storage.getJson('cp_pl_rules', {}),
 
-      // Loop & Shuffle & Volume
+      // Playback & Volume
       loopMode: storage.get('cp_loop_mode', 'context'),
       shuffleOn: storage.get('cp_shuffle', 'false') === 'true',
       volumePct: Number(storage.get('cp_volume', '95')),
-
-      // Sleep Timer
-      sleepMode: null, // null | 'eot' | 'minutes'
+      sleepMode: null,
       sleepEndsAt: 0,
       sleepTickTimer: null,
 
-      // Library & Search
       playlists: DEMO_PLAYLISTS,
       tracksByPlaylist: {},
-      likedTrackIds: new Set(['t1', 't5', 't8']),
+      likedTrackIds: new Set(['t1', 't5']),
       searchResults: [],
+      pendingAddTrack: null,
 
-      // Audio Output
-      devices: [{ id: 'demo-phone', name: 'This Phone (Browser Audio)', type: 'Smartphone', is_active: true }],
+      devices: [{ id: 'demo-phone', name: 'This Phone (Browser Audio)', type: 'Smartphone', is_active: true, supports_volume: true }],
       selectedDeviceId: 'demo-phone',
       userChoseExternalDevice: false,
       sdkDeviceId: null,
@@ -693,7 +787,6 @@
       sdkReady: false,
       audioUnlocked: false,
 
-      // Playback
       currentPlaylistId: 'demo-night-drive',
       currentPlaylistName: 'Late Night Drive',
       currentQueue: DEMO_PLAYLISTS[1].tracks,
@@ -704,16 +797,18 @@
       durationMs: DEMO_PLAYLISTS[1].tracks[0].durationMs,
       demoTimer: null,
       livePollTimer: null,
-      exportTargetPlaylistId: null // null = all library, string = single playlist
+      liveSecondTicker: null,
+      exportTargetPlaylistId: null
     };
 
     DEMO_PLAYLISTS.forEach(p => { state.tracksByPlaylist[p.id] = p.tracks; });
 
     // =========================================================================
-    // DOM Refs
+    // DOM References
     // =========================================================================
     const $ = id => document.getElementById(id);
     const els = {
+      mainScroll: $('mainScroll'),
       backBtn: $('backBtn'), brandIcon: $('brandIcon'), headerTitle: $('headerTitle'), headerSub: $('headerSub'),
       deviceBtn: $('deviceBtn'), deviceDot: $('deviceDot'), deviceLabel: $('deviceLabel'),
       themeBtn: $('themeBtn'), connectBtn: $('connectBtn'), connectBtnText: $('connectBtnText'),
@@ -722,33 +817,42 @@
       sleepBadgeBtn: $('sleepBadgeBtn'), sleepBadgeText: $('sleepBadgeText'),
       exportLibraryBtn: $('exportLibraryBtn'),
       audioBanner: $('audioBanner'), audioBannerTitle: $('audioBannerTitle'), audioBannerSub: $('audioBannerSub'), enablePhoneAudioBtn: $('enablePhoneAudioBtn'),
-      libraryTab: $('libraryTab'), searchTab: $('searchTab'),
+      libraryTab: $('libraryTab'), searchTab: $('searchTab'), libraryControlsBar: $('libraryControlsBar'),
       filterInput: $('filterInput'), clearFilterBtn: $('clearFilterBtn'), sortSelect: $('sortSelect'),
       playlistsView: $('playlistsView'), pinnedSection: $('pinnedSection'), pinnedGrid: $('pinnedGrid'), playlistsGrid: $('playlistsGrid'),
       tracksView: $('tracksView'), heroArt: $('heroArt'), heroTitle: $('heroTitle'), heroMeta: $('heroMeta'),
       ruleStatusPill: $('ruleStatusPill'), playlistExportBtn: $('playlistExportBtn'), playAllBtn: $('playAllBtn'),
       apiNotice: $('apiNotice'), tracksList: $('tracksList'),
+      artistView: $('artistView'), artistAvatar: $('artistAvatar'), artistNameTitle: $('artistNameTitle'), artistMeta: $('artistMeta'),
+      artistTracksList: $('artistTracksList'), artistAlbumsGrid: $('artistAlbumsGrid'),
+      albumView: $('albumView'), albumHeroArt: $('albumHeroArt'), albumHeroTitle: $('albumHeroTitle'), albumArtistLink: $('albumArtistLink'),
+      playAlbumBtn: $('playAlbumBtn'), albumTracksList: $('albumTracksList'),
       catalogSearchInput: $('catalogSearchInput'), clearCatalogBtn: $('clearCatalogBtn'), runSearchBtn: $('runSearchBtn'),
       searchStatus: $('searchStatus'), searchResults: $('searchResults'),
       miniProgressBar: $('miniProgressBar'), expandPlayerBtn: $('expandPlayerBtn'),
       miniArt: $('miniArt'), miniTitle: $('miniTitle'), miniArtist: $('miniArtist'),
-      miniLoopBtn: $('miniLoopBtn'), miniLoopIcon: $('miniLoopIcon'), miniPlayBtn: $('miniPlayBtn'), miniPlayIcon: $('miniPlayIcon'), miniNextBtn: $('miniNextBtn'),
-      navLibraryBtn: $('navLibraryBtn'), navSearchBtn: $('navSearchBtn'),
-      fullPlayerSheet: $('fullPlayerSheet'), collapsePlayerBtn: $('collapsePlayerBtn'), sheetContext: $('sheetContext'),
-      sleepBtn: $('sleepBtn'), swipeArea: $('swipeArea'), sheetArt: $('sheetArt'),
-      sheetTitle: $('sheetTitle'), sheetArtist: $('sheetArtist'), heartBtn: $('heartBtn'), heartIcon: $('heartIcon'),
+      miniLoopBtn: $('miniLoopBtn'), miniPlayBtn: $('miniPlayBtn'), miniNextBtn: $('miniNextBtn'),
+      navSearchBtn: $('navSearchBtn'), navLibraryBtn: $('navLibraryBtn'),
+      fullPlayerSheet: $('fullPlayerSheet'), collapsePlayerBtn: $('collapsePlayerBtn'),
+      viewAlbumTopBtn: $('viewAlbumTopBtn'), sleepBtn: $('sleepBtn'),
+      swipeArea: $('swipeArea'), sheetArt: $('sheetArt'),
+      sheetTitle: $('sheetTitle'), sheetArtistBtn: $('sheetArtistBtn'), sheetArtistText: $('sheetArtistText'),
+      findInPlaylistsBtn: $('findInPlaylistsBtn'), addCurrentToPlBtn: $('addCurrentToPlBtn'),
+      heartBtn: $('heartBtn'), heartIcon: $('heartIcon'),
       seekBar: $('seekBar'), timeElapsed: $('timeElapsed'), timeTotal: $('timeTotal'),
-      shuffleBtn: $('shuffleBtn'), prevBtn: $('prevBtn'), playPauseBtn: $('playPauseBtn'), playPauseIcon: $('playPauseIcon'),
-      nextBtn: $('nextBtn'), loopBtn: $('loopBtn'), loopIcon: $('loopIcon'),
-      volDownBtn: $('volDownBtn'), volumeBar: $('volumeBar'), volumeLabel: $('volumeLabel'), volUpBtn: $('volUpBtn'),
+      shuffleBtn: $('shuffleBtn'), prevBtn: $('prevBtn'), playPauseBtn: $('playPauseBtn'),
+      nextBtn: $('nextBtn'), loopBtn: $('loopBtn'),
+      volDownBtn: $('volDownBtn'), volumeBar: $('volumeBar'), volumeLabel: $('volumeLabel'), volUpBtn: $('volUpBtn'), volumeHint: $('volumeHint'),
       sheetOutputPill: $('sheetOutputPill'), sheetDeviceName: $('sheetDeviceName'), sheetLoopLabel: $('sheetLoopLabel'),
-      exportModal: $('exportModal'), closeExportModal: $('closeExportModal'), exportModalTitle: $('exportModalTitle'),
-      exportModalSub: $('exportModalSub'), dedupeExportChk: $('dedupeExportChk'),
-      exportCsvBtn: $('exportCsvBtn'), copyListBtn: $('copyListBtn'), exportTxtBtn: $('exportTxtBtn'), exportJsonBtn: $('exportJsonBtn'),
-      themeModal: $('themeModal'), closeThemeModal: $('closeThemeModal'), accentSwatches: $('accentSwatches'),
+      addToPlModal: $('addToPlModal'), closeAddToPlModal: $('closeAddToPlModal'), addToPlSongLabel: $('addToPlSongLabel'), addToPlList: $('addToPlList'),
+      inPlaylistsModal: $('inPlaylistsModal'), closeInPlModal: $('closeInPlModal'), inPlSongLabel: $('inPlSongLabel'), inPlList: $('inPlList'),
+      themeModal: $('themeModal'), closeThemeModal: $('closeThemeModal'), colorWheelInput: $('colorWheelInput'), hexBadge: $('hexBadge'), shadeGrid: $('shadeGrid'),
       oledToggleBtn: $('oledToggleBtn'), oledStatusText: $('oledStatusText'),
       densityToggleBtn: $('densityToggleBtn'), densityStatusText: $('densityStatusText'),
       perPlaylistRuleChk: $('perPlaylistRuleChk'), trueShuffleChk: $('trueShuffleChk'),
+      exportModal: $('exportModal'), closeExportModal: $('closeExportModal'), exportModalTitle: $('exportModalTitle'),
+      exportModalSub: $('exportModalSub'), dedupeExportChk: $('dedupeExportChk'),
+      exportCsvBtn: $('exportCsvBtn'), copyListBtn: $('copyListBtn'), exportTxtBtn: $('exportTxtBtn'), exportJsonBtn: $('exportJsonBtn'),
       sleepModal: $('sleepModal'), closeSleepModal: $('closeSleepModal'), sleepOptions: $('sleepOptions'),
       connectModal: $('connectModal'), closeConnectModal: $('closeConnectModal'), envWarning: $('envWarning'),
       redirectUriField: $('redirectUriField'), copyRedirectBtn: $('copyRedirectBtn'), clientIdInput: $('clientIdInput'),
@@ -758,18 +862,14 @@
     };
 
     // =========================================================================
-    // Utilities & Theme Engine
+    // Utilities & Theme Engine (Color Wheel + 24-Shade Grid)
     // =========================================================================
     let toastTimer = null;
     function showToast(msg) {
       els.toastBody.textContent = msg;
-      els.toast.classList.remove('opacity-0');
-      els.toast.classList.add('opacity-100');
+      els.toast.classList.remove('opacity-0'); els.toast.classList.add('opacity-100');
       if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => {
-        els.toast.classList.remove('opacity-100');
-        els.toast.classList.add('opacity-0');
-      }, 2400);
+      toastTimer = setTimeout(() => { els.toast.classList.remove('opacity-100'); els.toast.classList.add('opacity-0'); }, 2400);
     }
 
     function formatMs(ms) {
@@ -791,26 +891,27 @@
     }
 
     function applyTheme() {
-      const acc = ACCENTS.find(a => a.id === state.accentId) || ACCENTS[0];
+      const hex = state.accentHex || '#10b981';
+      const rgb = hexToRgb(hex);
       const root = document.documentElement;
-      root.style.setProperty('--accent', acc.hex);
-      root.style.setProperty('--accent-rgb', acc.rgb);
-      root.style.setProperty('--accent-text', acc.text);
+      root.style.setProperty('--accent', hex);
+      root.style.setProperty('--accent-rgb', rgb.join(', '));
+      root.style.setProperty('--accent-text', lightenRgb(rgb, 0.45));
       root.style.setProperty('--bg-main', state.oledBlack ? '#000000' : '#090b0f');
-      root.style.setProperty('--bg-glass', state.oledBlack ? 'rgba(8, 8, 10, 0.9)' : 'rgba(16, 20, 27, 0.86)');
+      root.style.setProperty('--bg-glass', state.oledBlack ? 'rgba(8, 8, 10, 0.92)' : 'rgba(16, 20, 27, 0.88)');
       document.body.classList.toggle('density-compact', state.compactDensity);
 
+      els.colorWheelInput.value = hex;
+      els.hexBadge.textContent = hex.toUpperCase();
       els.oledStatusText.textContent = state.oledBlack ? 'On (Pure Black)' : 'Off (Slate Dark)';
       els.densityStatusText.textContent = state.compactDensity ? 'Compact' : 'Roomy';
       els.perPlaylistRuleChk.checked = state.perPlaylistRulesEnabled;
       els.trueShuffleChk.checked = state.trueShuffleEnabled;
 
-      els.accentSwatches.innerHTML = ACCENTS.map(a => `
-        <button type="button" data-accent="${a.id}" class="w-9 h-9 rounded-full flex items-center justify-center transition active:scale-90 ${a.id === state.accentId ? 'ring-2 ring-white ring-offset-2 ring-offset-[#12161f]' : 'opacity-75 hover:opacity-100'}" style="background:${a.hex}" aria-label="${a.name} accent">
-          ${a.id === state.accentId ? '<i data-lucide="check" class="w-4 h-4 text-zinc-950"></i>' : ''}
-        </button>
-      `).join('');
-      lucide.createIcons();
+      els.shadeGrid.innerHTML = SHADE_GRID.map(c => {
+        const active = c.toLowerCase() === hex.toLowerCase();
+        return `<button type="button" data-shade="${c}" class="h-8 rounded-xl transition active:scale-90 ${active ? 'ring-2 ring-white ring-offset-2 ring-offset-[#12161f]' : 'opacity-85 hover:opacity-100'}" style="background:${c}" aria-label="Color ${c}"></button>`;
+      }).join('');
     }
 
     function getCleanRedirectUri() {
@@ -829,85 +930,58 @@
       } catch { return false; }
     }
 
+    function closeFullSheet() {
+      els.fullPlayerSheet.classList.remove('sheet-open');
+      els.fullPlayerSheet.classList.add('sheet-closed');
+    }
+
     // =========================================================================
-    // Android Lock-Screen & Earbud Media Session API
+    // Media Session API (Lock Screen & Bluetooth Earbuds)
     // =========================================================================
     function updateMediaSession() {
       if (!('mediaSession' in navigator) || !state.currentTrack) return;
       const t = state.currentTrack;
       try {
-        const artwork = t.bigImage || t.image
-          ? [{ src: t.bigImage || t.image, sizes: '512x512', type: 'image/jpeg' }]
-          : [];
         navigator.mediaSession.metadata = new MediaMetadata({
           title: t.name || 'CleanPlay',
           artist: t.artist || '',
           album: t.album || state.currentPlaylistName || '',
-          artwork
+          artwork: (t.bigImage || t.image) ? [{ src: t.bigImage || t.image, sizes: '512x512', type: 'image/jpeg' }] : []
         });
         navigator.mediaSession.playbackState = state.isPlaying ? 'playing' : 'paused';
         navigator.mediaSession.setActionHandler('play', () => { if (!state.isPlaying) togglePlayPause(); });
         navigator.mediaSession.setActionHandler('pause', () => { if (state.isPlaying) togglePlayPause(); });
-        navigator.mediaSession.setActionHandler('previoustrack', () => skipTrack(-1));
-        navigator.mediaSession.setActionHandler('nexttrack', () => skipTrack(1));
+        navigator.mediaSession.setActionHandler('previoustrack', () => skipTrack(-1, true));
+        navigator.mediaSession.setActionHandler('nexttrack', () => skipTrack(1, true));
       } catch {}
     }
 
     // =========================================================================
-    // Sleep Timer
+    // Sleep Timer & Per-Playlist Rules
     // =========================================================================
     function setSleepTimer(val) {
       if (state.sleepTickTimer) { clearInterval(state.sleepTickTimer); state.sleepTickTimer = null; }
-      if (val === '0') {
-        state.sleepMode = null;
-        state.sleepEndsAt = 0;
-        els.sleepBadgeBtn.classList.add('hidden');
-        showToast('Sleep timer off');
-        return;
-      }
-      if (val === 'eot') {
-        state.sleepMode = 'eot';
-        state.sleepEndsAt = 0;
-        els.sleepBadgeText.textContent = 'End of song';
-        els.sleepBadgeBtn.classList.remove('hidden');
-        showToast('Will pause after this song');
-        return;
-      }
+      if (val === '0') { state.sleepMode = null; state.sleepEndsAt = 0; els.sleepBadgeBtn.classList.add('hidden'); showToast('Sleep timer off'); return; }
+      if (val === 'eot') { state.sleepMode = 'eot'; els.sleepBadgeText.textContent = 'End of song'; els.sleepBadgeBtn.classList.remove('hidden'); showToast('Will pause after this song'); return; }
       const mins = Number(val);
-      state.sleepMode = 'minutes';
-      state.sleepEndsAt = Date.now() + mins * 60000;
+      state.sleepMode = 'minutes'; state.sleepEndsAt = Date.now() + mins * 60000;
       els.sleepBadgeBtn.classList.remove('hidden');
       updateSleepCountdown();
       state.sleepTickTimer = setInterval(updateSleepCountdown, 1000);
       showToast(`Sleep timer: ${mins} min`);
     }
-
     function updateSleepCountdown() {
       if (state.sleepMode !== 'minutes') return;
       const rem = state.sleepEndsAt - Date.now();
-      if (rem <= 0) {
-        setSleepTimer('0');
-        if (state.isPlaying) togglePlayPause();
-        showToast('Sleep timer paused playback');
-        return;
-      }
-      const mins = Math.ceil(rem / 60000);
-      els.sleepBadgeText.textContent = `${mins}m`;
+      if (rem <= 0) { setSleepTimer('0'); if (state.isPlaying) togglePlayPause(); showToast('Sleep timer paused playback'); return; }
+      els.sleepBadgeText.textContent = `${Math.ceil(rem / 60000)}m`;
     }
 
-    // =========================================================================
-    // Per-Playlist Rules (Good Lock-style Memory)
-    // =========================================================================
     function saveRuleForCurrentPlaylist() {
       if (!state.perPlaylistRulesEnabled || !state.activePlaylistId) return;
-      state.playlistRules[state.activePlaylistId] = {
-        loopMode: state.loopMode,
-        shuffleOn: state.shuffleOn,
-        trackSort: state.trackSort
-      };
+      state.playlistRules[state.activePlaylistId] = { loopMode: state.loopMode, shuffleOn: state.shuffleOn, trackSort: state.trackSort };
       storage.setJson('cp_pl_rules', state.playlistRules);
     }
-
     function applyRuleForPlaylist(playlistId) {
       if (!state.perPlaylistRulesEnabled) return;
       const r = state.playlistRules[playlistId];
@@ -921,141 +995,11 @@
     }
 
     // =========================================================================
-    // Sorting & Pinning
-    // =========================================================================
-    function togglePin(playlistId) {
-      if (state.pinnedIds.includes(playlistId)) {
-        state.pinnedIds = state.pinnedIds.filter(id => id !== playlistId);
-        showToast('Unpinned playlist');
-      } else {
-        state.pinnedIds = [playlistId, ...state.pinnedIds].slice(0, 6);
-        showToast('Pinned to top of Library');
-      }
-      storage.setJson('cp_pinned', state.pinnedIds);
-      renderPlaylistsView();
-      lucide.createIcons();
-    }
-
-    function getFilteredSortedPlaylists() {
-      const q = state.filterQuery.trim().toLowerCase();
-      const list = state.playlists.filter(p => !q || p.name.toLowerCase().includes(q) || p.owner.toLowerCase().includes(q)).slice();
-      const countOf = p => (p.tracks ? p.tracks.length : (p.total || 0));
-      switch (state.playlistSort) {
-        case 'name_asc': return list.sort((a, b) => a.name.localeCompare(b.name));
-        case 'name_desc': return list.sort((a, b) => b.name.localeCompare(a.name));
-        case 'count_desc': return list.sort((a, b) => countOf(b) - countOf(a));
-        case 'count_asc': return list.sort((a, b) => countOf(a) - countOf(b));
-        default: return list;
-      }
-    }
-
-    function getSortedTracks(playlistId) {
-      const raw = (state.tracksByPlaylist[playlistId] || []).map((t, i) => ({ ...t, origIndex: i }));
-      const s = raw.slice();
-      switch (state.trackSort) {
-        case 'added_desc': s.sort((a, b) => (b.addedAt || '').localeCompare(a.addedAt || '')); break;
-        case 'title_asc': s.sort((a, b) => a.name.localeCompare(b.name)); break;
-        case 'title_desc': s.sort((a, b) => b.name.localeCompare(a.name)); break;
-        case 'artist_asc': s.sort((a, b) => a.artist.localeCompare(b.artist) || a.name.localeCompare(b.name)); break;
-        case 'duration_asc': s.sort((a, b) => (a.durationMs || 0) - (b.durationMs || 0)); break;
-        case 'duration_desc': s.sort((a, b) => (b.durationMs || 0) - (a.durationMs || 0)); break;
-      }
-      const q = state.filterQuery.trim().toLowerCase();
-      if (!q) return s;
-      return s.filter(t => t.name.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q) || (t.album || '').toLowerCase().includes(q));
-    }
-
-    // =========================================================================
-    // 1-Tap Playlist & Full Library Exporter (CSV / Copy / TXT / JSON)
-    // =========================================================================
-    function openExportModal(playlistId = null) {
-      state.exportTargetPlaylistId = playlistId;
-      if (playlistId) {
-        const pl = state.playlists.find(p => p.id === playlistId);
-        const count = (state.tracksByPlaylist[playlistId] || []).length;
-        els.exportModalTitle.textContent = `Export "${pl ? pl.name : 'Playlist'}"`;
-        els.exportModalSub.textContent = `${count} songs ready. Download CSV to upload to Soundiiz, TuneMyMusic, or FreeYourMusic, or copy as plain text.`;
-      } else {
-        els.exportModalTitle.textContent = 'Export Entire Library';
-        els.exportModalSub.textContent = 'Exports all loaded playlists & Liked Songs into one transfer-ready file (loads any unloaded playlists first in Live mode).';
-      }
-      els.exportModal.classList.remove('hidden');
-    }
-
-    async function gatherExportRows() {
-      const dedupe = els.dedupeExportChk.checked;
-      const seen = new Set();
-      const rows = [];
-
-      const targets = state.exportTargetPlaylistId
-        ? state.playlists.filter(p => p.id === state.exportTargetPlaylistId)
-        : state.playlists;
-
-      for (const pl of targets) {
-        if (state.mode === 'live' && !state.tracksByPlaylist[pl.id]) {
-          showToast(`Loading "${pl.name}"…`);
-          await loadLivePlaylistTracks(pl.id, true);
-        }
-        const tracks = state.tracksByPlaylist[pl.id] || [];
-        for (const t of tracks) {
-          const key = `${t.name.toLowerCase()}::${t.artist.toLowerCase()}`;
-          if (dedupe && seen.has(key)) continue;
-          seen.add(key);
-          rows.push({
-            playlist: pl.name,
-            title: t.name,
-            artist: t.artist,
-            album: t.album || '',
-            duration: formatMs(t.durationMs),
-            uri: t.uri || '',
-            addedAt: t.addedAt || ''
-          });
-        }
-      }
-      return rows;
-    }
-
-    function triggerDownload(filename, content, mime) {
-      const blob = new Blob([content], { type: mime });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
-
-    function csvCell(val) {
-      const s = String(val || '');
-      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    }
-
-    function copyTextSafe(text, okMsg) {
-      if (navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(text).then(() => showToast(okMsg)).catch(() => fallbackTextCopy(text, okMsg));
-      } else { fallbackTextCopy(text, okMsg); }
-    }
-
-    function fallbackTextCopy(text, okMsg) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand('copy'); showToast(okMsg); } catch { showToast('Could not copy automatically'); }
-      document.body.removeChild(ta);
-    }
-
-    // =========================================================================
-    // Spotify OAuth 2.0 PKCE + API
+    // Spotify OAuth PKCE & Safe Fetch
     // =========================================================================
     function generateRandomString(len) {
       const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-      const vals = new Uint8Array(len);
-      window.crypto.getRandomValues(vals);
+      const vals = new Uint8Array(len); window.crypto.getRandomValues(vals);
       return Array.from(vals, x => chars[x % chars.length]).join('');
     }
     async function sha256Base64Url(plain) {
@@ -1067,15 +1011,14 @@
       const clientId = els.clientIdInput.value.trim();
       if (!clientId) { showToast('Paste your Spotify Client ID first'); return; }
       if (!isValidOAuthHost()) { showToast('Open from your GitHub Pages HTTPS link to sign in'); return; }
-      storage.set('cp_client_id', clientId);
-      state.clientId = clientId;
-      const verifier = generateRandomString(64);
-      storage.set('cp_pkce_verifier', verifier);
+      storage.set('cp_client_id', clientId); state.clientId = clientId;
+      const verifier = generateRandomString(64); storage.set('cp_pkce_verifier', verifier);
       const challenge = await sha256Base64Url(verifier);
       const scopes = [
         'streaming', 'user-read-email', 'user-read-private',
         'user-library-read', 'user-library-modify',
         'playlist-read-private', 'playlist-read-collaborative',
+        'playlist-modify-public', 'playlist-modify-private',
         'user-read-playback-state', 'user-modify-playback-state', 'user-read-currently-playing'
       ].join(' ');
       const params = new URLSearchParams({
@@ -1088,31 +1031,22 @@
     async function handleOAuthCallback() {
       const params = new URLSearchParams(window.location.search);
       const code = params.get('code');
-      if (params.get('error')) {
-        showToast(`Login canceled: ${params.get('error')}`);
-        window.history.replaceState({}, document.title, window.location.pathname);
-        return false;
-      }
+      if (params.get('error')) { showToast(`Login canceled: ${params.get('error')}`); window.history.replaceState({}, document.title, window.location.pathname); return false; }
       if (!code) return false;
-      const verifier = storage.get('cp_pkce_verifier', '');
-      const clientId = storage.get('cp_client_id', '');
+      const verifier = storage.get('cp_pkce_verifier', ''); const clientId = storage.get('cp_client_id', '');
       if (!verifier || !clientId) return false;
       try {
         const res = await fetch('https://accounts.spotify.com/api/token', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({ client_id: clientId, grant_type: 'authorization_code', code, redirect_uri: getCleanRedirectUri(), code_verifier: verifier })
         });
         const data = await res.json();
         if (!res.ok || !data.access_token) throw new Error(data.error_description || 'Token exchange failed');
-        state.accessToken = data.access_token;
-        state.tokenExpiresAt = Date.now() + (data.expires_in - 60) * 1000;
-        storage.set('cp_access_token', state.accessToken);
-        storage.set('cp_token_expires', String(state.tokenExpiresAt));
+        state.accessToken = data.access_token; state.tokenExpiresAt = Date.now() + (data.expires_in - 60) * 1000;
+        storage.set('cp_access_token', state.accessToken); storage.set('cp_token_expires', String(state.tokenExpiresAt));
         if (data.refresh_token) storage.set('cp_refresh_token', data.refresh_token);
         window.history.replaceState({}, document.title, window.location.pathname);
-        showToast('Connected to Spotify');
-        return true;
+        showToast('Connected to Spotify'); return true;
       } catch (err) { showToast(`Auth error: ${err.message}`); return false; }
     }
 
@@ -1123,16 +1057,13 @@
       if (!rt || !state.clientId) return false;
       try {
         const res = await fetch('https://accounts.spotify.com/api/token', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: rt, client_id: state.clientId })
         });
         const data = await res.json();
         if (!res.ok || !data.access_token) return false;
-        state.accessToken = data.access_token;
-        state.tokenExpiresAt = Date.now() + (data.expires_in - 60) * 1000;
-        storage.set('cp_access_token', state.accessToken);
-        storage.set('cp_token_expires', String(state.tokenExpiresAt));
+        state.accessToken = data.access_token; state.tokenExpiresAt = Date.now() + (data.expires_in - 60) * 1000;
+        storage.set('cp_access_token', state.accessToken); storage.set('cp_token_expires', String(state.tokenExpiresAt));
         if (data.refresh_token) storage.set('cp_refresh_token', data.refresh_token);
         return true;
       } catch { return false; }
@@ -1148,35 +1079,26 @@
       if (res.status === 204) return null;
       const text = await res.text();
       let json = null;
-      if (text) {
-        try { json = JSON.parse(text); } catch { json = null; }
-      }
+      if (text) { try { json = JSON.parse(text); } catch { json = null; } }
       if (!res.ok) { const err = new Error(json?.error?.message || text || `HTTP ${res.status}`); err.status = res.status; throw err; }
       return json;
     }
 
     // =========================================================================
-    // Live Mode + Phone-First Web Playback SDK
+    // Live Mode + SDK + Artist / Album / Playlist Features
     // =========================================================================
     async function initLiveMode() {
-      state.mode = 'live';
-      state.selectedDeviceId = null;
-      state.userChoseExternalDevice = false;
-      els.connectBtnText.textContent = 'Connected';
-      els.disconnectBtn.classList.remove('hidden');
-      els.deviceLabel.textContent = 'Connecting…';
-
+      state.mode = 'live'; state.selectedDeviceId = null; state.userChoseExternalDevice = false;
+      els.connectBtnText.textContent = 'Connected'; els.disconnectBtn.classList.remove('hidden');
       try {
         const me = await spotifyFetch('/me');
-        state.userId = me.id || '';
-        state.userName = me.display_name || me.id || 'Spotify';
-        storage.set('cp_user_id', state.userId);
-        storage.set('cp_user_name', state.userName);
-
+        state.userId = me.id || ''; state.userName = me.display_name || me.id || 'Spotify';
+        storage.set('cp_user_id', state.userId); storage.set('cp_user_name', state.userName);
         initWebPlaybackSDK();
         await loadLivePlaylists();
         await refreshDevices();
         startLivePolling();
+        await syncLivePlayerState();
         renderAll();
       } catch (err) { showToast(`Sync error: ${err.message}`); }
     }
@@ -1190,25 +1112,12 @@
           volume: state.volumePct / 100
         });
         player.addListener('ready', ({ device_id }) => {
-          state.sdkDeviceId = device_id;
-          state.sdkReady = true;
+          state.sdkDeviceId = device_id; state.sdkReady = true;
           if (!state.userChoseExternalDevice) state.selectedDeviceId = device_id;
           updateDeviceLabels();
           if (!state.audioUnlocked) els.audioBanner.classList.remove('hidden');
           refreshDevices();
         });
-        player.addListener('initialization_error', ({ message }) => {
-          els.audioBanner.classList.remove('hidden');
-          els.audioBannerTitle.textContent = 'Browser Audio Blocked (DRM)';
-          els.audioBannerSub.textContent = `${message}. Enable Protected Content in Chrome settings or pick another device in Audio Output.`;
-        });
-        player.addListener('authentication_error', ({ message }) => {
-          els.audioBanner.classList.remove('hidden');
-          els.audioBannerTitle.textContent = 'Audio Sign-In Needed';
-          els.audioBannerSub.textContent = `${message}. Tap Connect → Sign in with Spotify to refresh audio permission.`;
-        });
-        player.addListener('account_error', () => showToast('Spotify Premium is required for browser playback'));
-        player.addListener('playback_error', ({ message }) => showToast(`Playback issue: ${message}`));
         player.addListener('player_state_changed', s => {
           if (!s) return;
           const prevId = state.currentTrack?.id;
@@ -1217,62 +1126,41 @@
             state.currentTrack = {
               id: t.id, uri: t.uri, name: t.name,
               artist: (t.artists || []).map(a => a.name).join(', '),
+              artistId: t.artists?.[0]?.uri?.split(':').pop() || '',
               album: t.album?.name || '',
-              image: t.album?.images?.[0]?.url || '',
-              bigImage: t.album?.images?.[0]?.url || '',
+              albumId: t.album?.uri?.split(':').pop() || '',
+              image: t.album?.images?.[0]?.url || '', bigImage: t.album?.images?.[0]?.url || '',
               durationMs: s.duration || t.duration_ms || 0
             };
             if (state.sleepMode === 'eot' && prevId && prevId !== t.id && !s.paused) {
-              setSleepTimer('0');
-              player.pause().catch(() => {});
-              showToast('Sleep timer paused at end of song');
-              return;
+              setSleepTimer('0'); player.pause().catch(() => {}); showToast('Sleep timer paused at end of song'); return;
             }
           }
-          state.isPlaying = !s.paused;
-          state.positionMs = s.position || 0;
-          state.durationMs = s.duration || state.durationMs;
-
-          const repeatMap = { 0: 'off', 1: 'context', 2: 'track' };
-          const actualRepeat = repeatMap[s.repeat_mode] || 'off';
-          if (state.loopMode !== 'off' && actualRepeat !== state.loopMode) enforceLoopLock(true);
+          state.isPlaying = !s.paused; state.positionMs = s.position || 0; state.durationMs = s.duration || state.durationMs;
+          const rMap = { 0: 'off', 1: 'context', 2: 'track' };
+          if (state.loopMode !== 'off' && (rMap[s.repeat_mode] || 'off') !== state.loopMode) enforceLoopLock(true);
           renderPlayerUI();
         });
         player.connect();
         state.sdkPlayer = player;
       };
       const script = document.createElement('script');
-      script.src = 'https://sdk.scdn.co/spotify-player.js';
-      script.async = true;
-      script.onerror = () => {
-        els.audioBanner.classList.remove('hidden');
-        els.audioBannerTitle.textContent = 'Browser Audio Blocked (Brave Shields / Adblock)';
-        els.audioBannerSub.textContent = 'Tap the Lion Shield icon at the top right and turn Shields OFF for this site, then refresh. Also allow Protected Content / Widevine DRM in Brave Settings.';
-      };
+      script.src = 'https://sdk.scdn.co/spotify-player.js'; script.async = true;
       document.body.appendChild(script);
-      setTimeout(() => {
-        if (state.mode === 'live' && !state.sdkReady) {
-          els.audioBanner.classList.remove('hidden');
-          els.audioBannerTitle.textContent = 'Phone Browser Audio Not Active Yet';
-          els.audioBannerSub.textContent = 'In Brave: turn Shields OFF (top-right lion icon) and enable Widevine DRM in Settings → Media. Or open the Spotify app once on your phone and pick it in Audio Output.';
-        }
-      }, 5000);
     }
 
     async function unlockPhoneAudio() {
-      if (state.sdkPlayer && typeof state.sdkPlayer.activateElement === 'function') {
+      if (state.sdkPlayer?.activateElement) {
         try { await state.sdkPlayer.activateElement(); state.audioUnlocked = true; els.audioBanner.classList.add('hidden'); } catch {}
       }
       if (state.sdkDeviceId && !state.userChoseExternalDevice) {
-        state.selectedDeviceId = state.sdkDeviceId;
-        updateDeviceLabels();
+        state.selectedDeviceId = state.sdkDeviceId; updateDeviceLabels();
         await spotifyFetch('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [state.sdkDeviceId], play: false }) }).catch(() => {});
       }
     }
 
     async function loadLivePlaylists() {
-      let items = [];
-      let nextPath = '/me/playlists?limit=50';
+      let items = []; let nextPath = '/me/playlists?limit=50';
       while (nextPath && items.length < 250) {
         const data = await spotifyFetch(nextPath);
         items = items.concat(data.items || []);
@@ -1281,22 +1169,30 @@
       const mapped = items.map(p => ({
         id: p.id, name: p.name || 'Untitled Playlist',
         owner: p.owner?.display_name || p.owner?.id || 'Unknown',
+        ownedByMe: (p.owner?.id === state.userId) || Boolean(p.collaborative),
         image: p.images?.[0]?.url || '',
-        total: p.items?.total ?? p.tracks?.total ?? 0,
-        uri: p.uri
+        total: p.items?.total ?? p.tracks?.total ?? 0, uri: p.uri
       }));
-
-      // Prepend Liked Songs virtual playlist
       let likedTotal = 0;
-      try {
-        const likedMeta = await spotifyFetch('/me/tracks?limit=1');
-        likedTotal = likedMeta?.total || 0;
-      } catch {}
-      const likedPl = {
-        id: '__liked__', name: 'Liked Songs', owner: 'Your Library', isLiked: true,
-        gradient: 'from-indigo-500 via-purple-600 to-fuchsia-700', total: likedTotal, uri: 'spotify:collection:tracks'
+      try { const lm = await spotifyFetch('/me/tracks?limit=1'); likedTotal = lm?.total || 0; } catch {}
+      state.playlists = [
+        { id: '__liked__', name: 'Liked Songs', owner: 'Your Library', isLiked: true, ownedByMe: true, gradient: 'from-indigo-500 via-purple-600 to-fuchsia-700', total: likedTotal, uri: 'spotify:collection:tracks' },
+        ...mapped
+      ];
+    }
+
+    function mapSpotifyTrack(t, addedAt = '') {
+      return {
+        id: t.id || t.uri, uri: t.uri, name: t.name || 'Unknown Track',
+        artist: (t.artists || []).map(a => a.name).join(', ') || 'Unknown Artist',
+        artistId: t.artists?.[0]?.id || '',
+        album: t.album?.name || '',
+        albumId: t.album?.id || '',
+        addedAt,
+        image: t.album?.images?.[t.album.images.length - 1]?.url || t.album?.images?.[0]?.url || '',
+        bigImage: t.album?.images?.[0]?.url || '',
+        durationMs: t.duration_ms || 0
       };
-      state.playlists = [likedPl, ...mapped];
     }
 
     async function loadLivePlaylistTracks(playlistId, silent = false) {
@@ -1306,37 +1202,14 @@
           let nextPath = '/me/tracks?limit=50';
           while (nextPath && collected.length < 500) {
             const data = await spotifyFetch(nextPath);
-            const rows = (data.items || []).map(entry => {
-              const t = entry.track;
-              if (!t || !t.uri) return null;
-              state.likedTrackIds.add(t.id);
-              return {
-                id: t.id, uri: t.uri, name: t.name,
-                artist: (t.artists || []).map(a => a.name).join(', '),
-                album: t.album?.name || '', addedAt: entry.added_at || '',
-                image: t.album?.images?.[t.album.images.length - 1]?.url || t.album?.images?.[0]?.url || '',
-                bigImage: t.album?.images?.[0]?.url || '', durationMs: t.duration_ms || 0
-              };
-            }).filter(Boolean);
-            collected = collected.concat(rows);
+            (data.items || []).forEach(e => { if (e.track?.uri) { state.likedTrackIds.add(e.track.id); collected.push(mapSpotifyTrack(e.track, e.added_at)); } });
             nextPath = data.next ? data.next.replace('https://api.spotify.com/v1', '') : null;
           }
         } else {
           let nextPath = `/playlists/${playlistId}/items?limit=100`;
           while (nextPath && collected.length < 500) {
             const data = await spotifyFetch(nextPath);
-            const rows = (data.items || []).map(entry => {
-              const t = entry.item || entry.track;
-              if (!t || !t.uri) return null;
-              return {
-                id: t.id || t.uri, uri: t.uri, name: t.name || 'Unknown Track',
-                artist: (t.artists || []).map(a => a.name).join(', ') || 'Unknown Artist',
-                album: t.album?.name || '', addedAt: entry.added_at || '',
-                image: t.album?.images?.[t.album.images.length - 1]?.url || t.album?.images?.[0]?.url || '',
-                bigImage: t.album?.images?.[0]?.url || '', durationMs: t.duration_ms || 0
-              };
-            }).filter(Boolean);
-            collected = collected.concat(rows);
+            (data.items || []).forEach(e => { const t = e.item || e.track; if (t?.uri) collected.push(mapSpotifyTrack(t, e.added_at)); });
             nextPath = data.next ? data.next.replace('https://api.spotify.com/v1', '') : null;
           }
         }
@@ -1344,82 +1217,176 @@
         if (!silent) els.apiNotice.classList.add('hidden');
       } catch (err) {
         state.tracksByPlaylist[playlistId] = [];
-        if (!silent) {
-          els.apiNotice.classList.remove('hidden');
-          els.apiNotice.textContent = err.status === 401 || err.status === 403
-            ? 'Could not read tracks (tap Connect → Sign in with Spotify to refresh permissions, or tap Play above to play the playlist).'
-            : `Could not load tracks: ${err.message}`;
-        }
+        if (!silent) { els.apiNotice.classList.remove('hidden'); els.apiNotice.textContent = `Could not load tracks: ${err.message}`; }
       }
       if (!silent) renderTracksView();
     }
 
-    async function runCatalogSearch() {
-      const q = els.catalogSearchInput.value.trim();
-      if (!q) { state.searchResults = []; renderSearchResults(); return; }
+    // Open Artist Page
+    async function openArtistView(artistId, artistName) {
+      closeFullSheet();
+      state.activeTab = 'library';
+      state.libraryView = 'artist';
+      state.viewingArtist = { id: artistId, name: artistName || 'Artist', image: '', followers: '', tracks: [], albums: [] };
+      renderAll();
 
       if (state.mode === 'demo') {
         const all = Object.values(state.tracksByPlaylist).flat();
-        const unique = [];
-        const seen = new Set();
-        for (const t of all) {
-          if (seen.has(t.id)) continue;
-          seen.add(t.id);
-          if (t.name.toLowerCase().includes(q.toLowerCase()) || t.artist.toLowerCase().includes(q.toLowerCase())) unique.push(t);
+        const unique = []; const seen = new Set();
+        all.forEach(t => { if ((t.artist === artistName || t.artistId === artistId) && !seen.has(t.id)) { seen.add(t.id); unique.push(t); } });
+        const albumMap = new Map();
+        unique.forEach(t => { if (!albumMap.has(t.albumId)) albumMap.set(t.albumId, { id: t.albumId, name: t.album, artist: t.artist, artistId: t.artistId, gradient: t.gradient }); });
+        state.viewingArtist.tracks = unique;
+        state.viewingArtist.albums = Array.from(albumMap.values());
+        renderArtistView();
+        return;
+      }
+
+      try {
+        if (artistId) {
+          const info = await spotifyFetch(`/artists/${artistId}`).catch(() => null);
+          if (info) {
+            state.viewingArtist.name = info.name || artistName;
+            state.viewingArtist.image = info.images?.[0]?.url || '';
+            state.viewingArtist.followers = info.genres?.slice(0, 3).join(' · ') || 'Artist';
+          }
+          const albs = await spotifyFetch(`/artists/${artistId}/albums?include_groups=album,single&limit=12`).catch(() => null);
+          state.viewingArtist.albums = (albs?.items || []).map(a => ({
+            id: a.id, name: a.name, artist: (a.artists || []).map(x => x.name).join(', '),
+            artistId: a.artists?.[0]?.id || artistId, image: a.images?.[0]?.url || '', releaseDate: (a.release_date || '').slice(0, 4)
+          }));
         }
-        state.searchResults = unique;
-        els.searchStatus.textContent = `${unique.length} demo result(s) for "${q}"`;
-        renderSearchResults();
-        return;
-      }
-
-      els.searchStatus.textContent = `Searching Spotify for "${q}"…`;
-      try {
-        const data = await spotifyFetch(`/search?q=${encodeURIComponent(q)}&type=track&limit=25`);
-        state.searchResults = (data?.tracks?.items || []).map(t => ({
-          id: t.id, uri: t.uri, name: t.name,
-          artist: (t.artists || []).map(a => a.name).join(', '),
-          album: t.album?.name || '',
-          image: t.album?.images?.[t.album.images.length - 1]?.url || t.album?.images?.[0]?.url || '',
-          bigImage: t.album?.images?.[0]?.url || '', durationMs: t.duration_ms || 0
-        }));
-        els.searchStatus.textContent = `${state.searchResults.length} results on Spotify for "${q}"`;
-        renderSearchResults();
-      } catch (err) {
-        els.searchStatus.textContent = `Search failed: ${err.message}`;
-      }
+        const searchName = state.viewingArtist.name;
+        const found = await spotifyFetch(`/search?q=${encodeURIComponent(`artist:"${searchName}"`)}&type=track&limit=12`).catch(() => null);
+        state.viewingArtist.tracks = (found?.tracks?.items || []).map(t => mapSpotifyTrack(t));
+        renderArtistView();
+      } catch (err) { showToast(`Artist error: ${err.message}`); }
     }
 
-    async function queueTrackNext(track) {
+    // Open Original Album View
+    async function openAlbumView(albumId, fallbackName, fallbackArtist, fallbackArtistId) {
+      closeFullSheet();
+      state.activeTab = 'library';
+      state.libraryView = 'album';
+      state.viewingAlbum = { id: albumId, name: fallbackName || 'Album', artist: fallbackArtist || '', artistId: fallbackArtistId || '', image: '', uri: albumId ? `spotify:album:${albumId}` : '', tracks: [] };
+      renderAll();
+
       if (state.mode === 'demo') {
-        state.currentQueue.splice(state.currentTrackIndex + 1, 0, track);
-        showToast(`Queued next: ${track.name}`);
+        const all = Object.values(state.tracksByPlaylist).flat();
+        const unique = []; const seen = new Set();
+        all.forEach(t => { if ((t.albumId === albumId || t.album === fallbackName) && !seen.has(t.id)) { seen.add(t.id); unique.push(t); } });
+        state.viewingAlbum.tracks = unique;
+        state.viewingAlbum.gradient = unique[0]?.gradient || 'from-emerald-600 to-zinc-900';
+        renderAlbumView();
         return;
       }
-      const ready = await ensureTargetDevice();
-      if (!ready) return;
+
+      if (!albumId) { showToast('No album ID available for this track'); return; }
       try {
-        await spotifyFetch(`/me/player/queue?uri=${encodeURIComponent(track.uri)}&device_id=${encodeURIComponent(state.selectedDeviceId)}`, { method: 'POST' });
-        showToast(`Up next: ${track.name}`);
-      } catch (err) { showToast(`Queue error: ${err.message}`); }
+        const alb = await spotifyFetch(`/albums/${albumId}`);
+        state.viewingAlbum = {
+          id: alb.id, name: alb.name, artist: (alb.artists || []).map(a => a.name).join(', '),
+          artistId: alb.artists?.[0]?.id || fallbackArtistId,
+          image: alb.images?.[0]?.url || '', uri: alb.uri,
+          tracks: (alb.tracks?.items || []).map(t => ({
+            id: t.id, uri: t.uri, name: t.name,
+            artist: (t.artists || []).map(a => a.name).join(', '),
+            artistId: t.artists?.[0]?.id || '',
+            album: alb.name, albumId: alb.id,
+            image: alb.images?.[alb.images.length - 1]?.url || alb.images?.[0]?.url || '',
+            bigImage: alb.images?.[0]?.url || '', durationMs: t.duration_ms || 0
+          }))
+        };
+        renderAlbumView();
+      } catch (err) { showToast(`Album error: ${err.message}`); }
     }
 
-    async function toggleHeartCurrent() {
-      const t = state.currentTrack;
-      if (!t || !t.id) return;
-      const isLiked = state.likedTrackIds.has(t.id);
+    // Add Track to Playlist Modal
+    function openAddToPlaylistModal(track) {
+      if (!track) return;
+      state.pendingAddTrack = track;
+      els.addToPlSongLabel.textContent = `${track.name} — ${track.artist}`;
+      const editable = state.playlists.filter(p => !p.isLiked && (state.mode === 'demo' || p.ownedByMe));
+      if (!editable.length) {
+        els.addToPlList.innerHTML = '<p class="text-xs text-zinc-400 py-4 text-center">No editable playlists found.</p>';
+      } else {
+        els.addToPlList.innerHTML = editable.map(p => `
+          <button type="button" data-target-pl="${p.id}" class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.07] text-left transition">
+            <span class="text-xs font-semibold text-zinc-100 truncate">${escapeHtml(p.name)}</span>
+            <i data-lucide="plus" class="w-4 h-4 accent-text shrink-0"></i>
+          </button>
+        `).join('');
+      }
+      els.addToPlModal.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    async function addPendingTrackToPlaylist(playlistId) {
+      const track = state.pendingAddTrack;
+      if (!track) return;
+      const pl = state.playlists.find(p => p.id === playlistId);
       if (state.mode === 'live') {
         try {
-          const method = isLiked ? 'DELETE' : 'PUT';
-          await spotifyFetch(`/me/library?uris=${encodeURIComponent(t.uri)}`, { method });
+          await spotifyFetch(`/playlists/${playlistId}/items`, { method: 'POST', body: JSON.stringify({ uris: [track.uri] }) });
         } catch (err) {
-          showToast(`Save error (re-sign in to grant library access): ${err.message}`);
+          showToast(`Couldn't add (re-sign in via Connect): ${err.message}`);
           return;
         }
       }
-      if (isLiked) { state.likedTrackIds.delete(t.id); showToast('Removed from Liked Songs'); }
-      else { state.likedTrackIds.add(t.id); showToast('Saved to Liked Songs'); }
-      renderPlayerUI();
+      if (state.tracksByPlaylist[playlistId]) state.tracksByPlaylist[playlistId].push(track);
+      els.addToPlModal.classList.add('hidden');
+      showToast(`Added "${track.name}" to ${pl ? pl.name : 'playlist'}`);
+    }
+
+    // Find & Highlight Current Song in Other Playlists
+    async function openFindInPlaylists() {
+      const t = state.currentTrack;
+      if (!t) return;
+      els.inPlSongLabel.textContent = `Checking playlists for "${t.name}"…`;
+      els.inPlList.innerHTML = '<p class="text-xs text-zinc-400 py-4 text-center">Scanning your playlists…</p>';
+      els.inPlaylistsModal.classList.remove('hidden');
+
+      const matches = [];
+      for (const pl of state.playlists) {
+        if (state.mode === 'live' && !state.tracksByPlaylist[pl.id]) {
+          await loadLivePlaylistTracks(pl.id, true);
+        }
+        const list = state.tracksByPlaylist[pl.id] || [];
+        const hit = list.find(x => x.id === t.id || (x.name.toLowerCase() === t.name.toLowerCase() && x.artist.toLowerCase() === t.artist.toLowerCase()));
+        if (hit) matches.push({ pl, trackId: hit.id });
+      }
+
+      els.inPlSongLabel.textContent = `"${t.name}" appears in ${matches.length} playlist(s)`;
+      if (!matches.length) {
+        els.inPlList.innerHTML = '<p class="text-xs text-zinc-400 py-4 text-center">This song was not found in your playlists yet.</p>';
+        return;
+      }
+      els.inPlList.innerHTML = matches.map(m => `
+        <button type="button" data-jump-pl="${m.pl.id}" data-jump-track="${m.trackId}" class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-left transition">
+          <div class="min-w-0">
+            <p class="text-xs font-semibold text-zinc-100 truncate">${escapeHtml(m.pl.name)}</p>
+            <p class="text-[11px] text-zinc-400">Tap to open & highlight song</p>
+          </div>
+          <i data-lucide="arrow-right" class="w-4 h-4 accent-text shrink-0"></i>
+        </button>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // Playback Controls + Respect Paused State on Swipe + Honest Volume
+    // =========================================================================
+    async function ensureTargetDevice() {
+      if (state.mode !== 'live') return true;
+      await unlockPhoneAudio();
+      if (state.sdkDeviceId && !state.userChoseExternalDevice) state.selectedDeviceId = state.sdkDeviceId;
+      if (!state.selectedDeviceId) {
+        const activeDev = state.devices.find(d => d.is_active) || state.devices[0];
+        if (activeDev) { state.selectedDeviceId = activeDev.id; updateDeviceLabels(); return true; }
+        showToast('No active device — open Spotify once or enable Browser Audio');
+        return false;
+      }
+      return true;
     }
 
     async function setPlayerVolume(pct) {
@@ -1427,145 +1394,89 @@
       storage.set('cp_volume', String(state.volumePct));
       els.volumeBar.value = String(state.volumePct);
       els.volumeLabel.textContent = `${state.volumePct}%`;
-      if (state.mode === 'live') {
-        if (state.sdkPlayer && state.selectedDeviceId === state.sdkDeviceId) {
-          state.sdkPlayer.setVolume(state.volumePct / 100).catch(() => {});
-        } else if (state.selectedDeviceId) {
-          spotifyFetch(`/me/player/volume?volume_percent=${state.volumePct}&device_id=${encodeURIComponent(state.selectedDeviceId)}`, { method: 'PUT' }).catch(() => {});
-        }
-      }
-    }
+      if (state.mode !== 'live') return;
 
-    // =========================================================================
-    // Playback Controls (Phone-First + True Shuffle + Loop Lock)
-    // =========================================================================
-    async function ensureTargetDevice() {
-      if (state.mode !== 'live') return true;
-      await unlockPhoneAudio();
-      if (state.sdkDeviceId && !state.userChoseExternalDevice) state.selectedDeviceId = state.sdkDeviceId;
-      if (!state.selectedDeviceId) {
-        showToast('Phone browser audio still loading — tap Audio Output');
-        els.deviceModal.classList.remove('hidden');
-        refreshDevices();
-        return false;
+      if (state.sdkPlayer && state.selectedDeviceId === state.sdkDeviceId) {
+        els.volumeHint.classList.add('hidden');
+        state.sdkPlayer.setVolume(state.volumePct / 100).catch(() => {});
+        return;
       }
-      return true;
+      const activeDev = state.devices.find(d => d.id === state.selectedDeviceId);
+      if (activeDev && activeDev.supports_volume === false) {
+        els.volumeHint.classList.remove('hidden');
+        return;
+      }
+      try {
+        const qs = state.selectedDeviceId ? `&device_id=${encodeURIComponent(state.selectedDeviceId)}` : '';
+        await spotifyFetch(`/me/player/volume?volume_percent=${state.volumePct}${qs}`, { method: 'PUT' });
+        els.volumeHint.classList.add('hidden');
+      } catch {
+        els.volumeHint.classList.remove('hidden');
+      }
     }
 
     async function playSingleTrack(track, contextName = 'Search') {
-      state.currentPlaylistName = contextName;
-      state.currentTrack = track;
-      state.durationMs = track.durationMs || 0;
-      state.positionMs = 0;
-
+      state.currentPlaylistName = contextName; state.currentTrack = track;
+      state.durationMs = track.durationMs || 0; state.positionMs = 0;
       if (state.mode === 'demo') {
-        state.currentQueue = [track];
-        state.currentTrackIndex = 0;
-        state.isPlaying = true;
-        startDemoTicker();
-        renderPlayerUI();
-        showToast(`Playing "${track.name}"`);
-        return;
+        state.currentQueue = [track]; state.currentTrackIndex = 0; state.isPlaying = true;
+        startDemoTicker(); renderPlayerUI(); showToast(`Playing "${track.name}"`); return;
       }
-
-      const ready = await ensureTargetDevice();
-      if (!ready) return;
+      if (!(await ensureTargetDevice())) return;
       try {
-        await spotifyFetch('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [state.selectedDeviceId], play: false }) }).catch(() => {});
-        await spotifyFetch(`/me/player/play?device_id=${encodeURIComponent(state.selectedDeviceId)}`, {
-          method: 'PUT', body: JSON.stringify({ uris: [track.uri] })
-        });
-        state.isPlaying = true;
-        await enforceLoopLock(false);
-        renderPlayerUI();
+        await spotifyFetch(`/me/player/play?device_id=${encodeURIComponent(state.selectedDeviceId)}`, { method: 'PUT', body: JSON.stringify({ uris: [track.uri] }) });
+        state.isPlaying = true; await enforceLoopLock(false); renderPlayerUI();
       } catch (err) { showToast(`Play failed: ${err.message}`); }
     }
 
-    async function playFromPlaylist(playlistId, clickedIdx = 0) {
-      const playlist = state.playlists.find(p => p.id === playlistId);
-      if (!playlist) return;
-
-      const sorted = getSortedTracks(playlistId);
-      let queue = sorted.slice();
-      let startIndex = clickedIdx;
-
-      // True No-Repeat Shuffle (Fisher-Yates keeping the clicked song first)
+    async function playTrackList(tracks, startIdx, contextName, contextUri = null, playlistId = null) {
+      if (!tracks.length) return;
+      let queue = tracks.slice();
+      let idx = startIdx;
       if (state.shuffleOn && state.trueShuffleEnabled && queue.length > 1) {
-        const chosen = queue[clickedIdx];
-        const rest = fisherYates(queue.filter((_, i) => i !== clickedIdx));
-        queue = [chosen, ...rest];
-        startIndex = 0;
+        const chosen = queue[startIdx];
+        queue = [chosen, ...fisherYates(queue.filter((_, i) => i !== startIdx))];
+        idx = 0;
       }
-
-      state.currentPlaylistId = playlistId;
-      state.currentPlaylistName = playlist.name;
+      state.currentPlaylistId = playlistId || '';
+      state.currentPlaylistName = contextName;
       state.currentQueue = queue;
-      state.currentTrackIndex = startIndex;
+      state.currentTrackIndex = idx;
+      const target = queue[idx];
 
       if (state.mode === 'demo') {
-        const t = queue[startIndex];
-        if (!t) return;
-        state.currentTrack = t;
-        state.durationMs = t.durationMs;
-        state.positionMs = 0;
-        state.isPlaying = true;
-        startDemoTicker();
-        renderAll();
-        showToast(state.shuffleOn && state.trueShuffleEnabled ? `True Shuffle: "${t.name}"` : `Playing "${t.name}"`);
-        return;
+        state.currentTrack = target; state.durationMs = target.durationMs; state.positionMs = 0; state.isPlaying = true;
+        startDemoTicker(); renderAll(); return;
       }
-
-      const ready = await ensureTargetDevice();
-      if (!ready) return;
-
+      if (!(await ensureTargetDevice())) return;
       try {
-        await spotifyFetch('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [state.selectedDeviceId], play: false }) }).catch(() => {});
-
-        const targetTrack = queue[startIndex];
-        const useUriBatch = playlist.isLiked || state.trackSort !== 'default' || state.filterQuery.trim() || (state.shuffleOn && state.trueShuffleEnabled);
-        let body;
-        if (useUriBatch && queue.length > 0) {
-          body = { uris: queue.slice(startIndex, startIndex + 100).map(t => t.uri) };
-        } else {
-          body = { context_uri: playlist.uri };
-          if (targetTrack?.uri) body.offset = { uri: targetTrack.uri };
-        }
-
+        const useUris = !contextUri || state.trackSort !== 'default' || state.filterQuery.trim() || (state.shuffleOn && state.trueShuffleEnabled);
+        const body = useUris
+          ? { uris: queue.slice(idx, idx + 100).map(t => t.uri) }
+          : { context_uri: contextUri, ...(target?.uri ? { offset: { uri: target.uri } } : {}) };
         await spotifyFetch(`/me/player/play?device_id=${encodeURIComponent(state.selectedDeviceId)}`, { method: 'PUT', body: JSON.stringify(body) });
         state.isPlaying = true;
-        if (targetTrack) {
-          state.currentTrack = { ...targetTrack, image: targetTrack.bigImage || targetTrack.image };
-          state.durationMs = targetTrack.durationMs || 0;
-          state.positionMs = 0;
-        }
+        if (target) { state.currentTrack = { ...target, image: target.bigImage || target.image }; state.durationMs = target.durationMs || 0; state.positionMs = 0; }
         await enforceLoopLock(false);
-        // If using True Shuffle URI batch, turn Spotify's native shuffle OFF so our Fisher-Yates order plays cleanly
-        const spotifyNativeShuffle = state.shuffleOn && !state.trueShuffleEnabled;
-        await spotifyFetch(`/me/player/shuffle?state=${spotifyNativeShuffle}&device_id=${encodeURIComponent(state.selectedDeviceId)}`, { method: 'PUT' }).catch(() => {});
-        setTimeout(syncLivePlayerState, 600);
+        const nativeShuf = state.shuffleOn && !state.trueShuffleEnabled;
+        await spotifyFetch(`/me/player/shuffle?state=${nativeShuf}&device_id=${encodeURIComponent(state.selectedDeviceId)}`, { method: 'PUT' }).catch(() => {});
+        setTimeout(syncLivePlayerState, 500);
         renderAll();
-      } catch (err) { showToast(`Couldn't play: ${err.message}`); }
+      } catch (err) { showToast(`Play failed: ${err.message}`); }
     }
 
     async function togglePlayPause() {
       if (state.mode === 'demo') {
         state.isPlaying = !state.isPlaying;
         if (state.isPlaying) startDemoTicker(); else stopDemoTicker();
-        renderPlayerUI();
-        if (state.libraryView === 'tracks') renderTracksView();
-        return;
+        renderPlayerUI(); if (state.libraryView === 'tracks') renderTracksView(); return;
       }
-      const ready = await ensureTargetDevice();
-      if (!ready) return;
+      if (!(await ensureTargetDevice())) return;
       if (state.sdkPlayer && state.selectedDeviceId === state.sdkDeviceId && state.currentTrack?.uri) {
         try {
           const s = await state.sdkPlayer.getCurrentState();
           if (s) { await state.sdkPlayer.togglePlay(); state.isPlaying = s.paused; if (state.isPlaying) await enforceLoopLock(false); renderPlayerUI(); return; }
         } catch {}
-      }
-      if (!state.currentTrack?.uri && state.playlists.length) {
-        await playFromPlaylist(state.activePlaylistId || state.playlists[0].id, 0);
-        return;
       }
       try {
         const qs = `?device_id=${encodeURIComponent(state.selectedDeviceId)}`;
@@ -1575,7 +1486,9 @@
       } catch (err) { showToast(`Play error: ${err.message}`); }
     }
 
-    async function skipTrack(delta) {
+    // preservePause = true when swiping so paused tracks STAY paused!
+    async function skipTrack(delta, preservePause = false) {
+      const wasPaused = !state.isPlaying;
       if (state.mode === 'demo') {
         const list = state.currentQueue || [];
         if (!list.length) return;
@@ -1588,22 +1501,32 @@
         state.currentTrack = list[idx];
         state.durationMs = state.currentTrack.durationMs;
         state.positionMs = 0;
-        state.isPlaying = true;
-        startDemoTicker();
+        if (preservePause && wasPaused) {
+          state.isPlaying = false; stopDemoTicker();
+        } else {
+          state.isPlaying = true; startDemoTicker();
+        }
         renderPlayerUI();
         if (state.libraryView === 'tracks') renderTracksView();
         return;
       }
-      const ready = await ensureTargetDevice();
-      if (!ready) return;
+
+      if (!(await ensureTargetDevice())) return;
       try {
+        const qs = `?device_id=${encodeURIComponent(state.selectedDeviceId)}`;
         if (state.sdkPlayer && state.selectedDeviceId === state.sdkDeviceId) {
           if (delta > 0) await state.sdkPlayer.nextTrack(); else await state.sdkPlayer.previousTrack();
+          if (preservePause && wasPaused) {
+            setTimeout(() => { state.sdkPlayer.pause().catch(() => {}); state.isPlaying = false; renderPlayerUI(); }, 250);
+          }
         } else {
-          await spotifyFetch(`${delta > 0 ? '/me/player/next' : '/me/player/previous'}?device_id=${encodeURIComponent(state.selectedDeviceId)}`, { method: 'POST' });
+          await spotifyFetch(`${delta > 0 ? '/me/player/next' : '/me/player/previous'}${qs}`, { method: 'POST' });
+          if (preservePause && wasPaused) {
+            setTimeout(() => { spotifyFetch(`/me/player/pause${qs}`, { method: 'PUT' }).catch(() => {}); state.isPlaying = false; renderPlayerUI(); }, 300);
+          }
         }
         await enforceLoopLock(false);
-        setTimeout(syncLivePlayerState, 450);
+        setTimeout(syncLivePlayerState, 500);
       } catch (err) { showToast(`Skip error: ${err.message}`); }
     }
 
@@ -1613,35 +1536,20 @@
         if (!state.isPlaying) return;
         state.positionMs += 1000;
         if (state.positionMs >= state.durationMs) {
-          if (state.sleepMode === 'eot') {
-            setSleepTimer('0'); state.isPlaying = false; state.positionMs = 0; stopDemoTicker(); renderPlayerUI();
-            showToast('Sleep timer paused at end of song'); return;
-          }
+          if (state.sleepMode === 'eot') { setSleepTimer('0'); state.isPlaying = false; state.positionMs = 0; stopDemoTicker(); renderPlayerUI(); showToast('Sleep timer paused'); return; }
           if (state.loopMode === 'track') { state.positionMs = 0; showToast('Looped song'); }
-          else { skipTrack(1); return; }
+          else { skipTrack(1, false); return; }
         }
         renderProgressOnly();
       }, 1000);
     }
     function stopDemoTicker() { if (state.demoTimer) { clearInterval(state.demoTimer); state.demoTimer = null; } }
 
-    async function refreshDevices() {
-      if (state.mode !== 'live') { renderDeviceModalList(); return; }
-      try {
-        const data = await spotifyFetch('/me/player/devices');
-        state.devices = data.devices || [];
-        if (state.sdkDeviceId && !state.userChoseExternalDevice) state.selectedDeviceId = state.sdkDeviceId;
-        updateDeviceLabels();
-        renderDeviceModalList();
-      } catch {}
-    }
-
-    let liveSecondTicker = null;
     function startLivePolling() {
       if (state.livePollTimer) clearInterval(state.livePollTimer);
-      if (liveSecondTicker) clearInterval(liveSecondTicker);
+      if (state.liveSecondTicker) clearInterval(state.liveSecondTicker);
       state.livePollTimer = setInterval(syncLivePlayerState, 3500);
-      liveSecondTicker = setInterval(() => {
+      state.liveSecondTicker = setInterval(() => {
         if (state.mode === 'live' && state.isPlaying && state.durationMs > 0) {
           state.positionMs = Math.min(state.durationMs, state.positionMs + 1000);
           renderProgressOnly();
@@ -1657,20 +1565,27 @@
         state.isPlaying = Boolean(p.is_playing);
         state.positionMs = p.progress_ms || 0;
         state.durationMs = p.item.duration_ms || 0;
-        state.currentTrack = {
-          id: p.item.id, uri: p.item.uri, name: p.item.name,
-          artist: (p.item.artists || []).map(a => a.name).join(', '),
-          album: p.item.album?.name || '',
-          image: p.item.album?.images?.[0]?.url || '', bigImage: p.item.album?.images?.[0]?.url || '',
-          durationMs: p.item.duration_ms || 0
-        };
+        state.currentTrack = mapSpotifyTrack(p.item);
+        if (p.device?.id && !state.selectedDeviceId) {
+          state.selectedDeviceId = p.device.id; updateDeviceLabels();
+        }
         if (state.loopMode !== 'off' && p.repeat_state !== state.loopMode) await enforceLoopLock(true);
         renderPlayerUI();
       } catch {}
     }
 
-    function loopLabel(m) { return m === 'track' ? 'Song' : m === 'context' ? 'Playlist' : 'Off'; }
+    async function refreshDevices() {
+      if (state.mode !== 'live') { renderDeviceModalList(); return; }
+      try {
+        const data = await spotifyFetch('/me/player/devices');
+        state.devices = data.devices || [];
+        if (state.sdkDeviceId && !state.userChoseExternalDevice) state.selectedDeviceId = state.sdkDeviceId;
+        updateDeviceLabels();
+        renderDeviceModalList();
+      } catch {}
+    }
 
+    function loopLabel(m) { return m === 'track' ? 'Song' : m === 'context' ? 'Playlist' : 'Off'; }
     async function enforceLoopLock(wasReset = false) {
       if (state.mode === 'live' && state.selectedDeviceId) {
         await spotifyFetch(`/me/player/repeat?state=${state.loopMode}&device_id=${encodeURIComponent(state.selectedDeviceId)}`, { method: 'PUT' }).catch(() => {});
@@ -1678,20 +1593,15 @@
       if (wasReset) showToast(`Loop Lock restored (${loopLabel(state.loopMode)})`);
       renderLoopUI();
     }
-
     async function cycleLoopMode() {
       const order = ['off', 'context', 'track'];
       state.loopMode = order[(order.indexOf(state.loopMode) + 1) % order.length];
-      storage.set('cp_loop_mode', state.loopMode);
-      saveRuleForCurrentPlaylist();
+      storage.set('cp_loop_mode', state.loopMode); saveRuleForCurrentPlaylist();
       await enforceLoopLock(false);
       showToast(state.loopMode === 'off' ? 'Loop Lock off' : `Loop Lock: ${loopLabel(state.loopMode)}`);
     }
-
     async function toggleShuffle() {
-      state.shuffleOn = !state.shuffleOn;
-      storage.set('cp_shuffle', String(state.shuffleOn));
-      saveRuleForCurrentPlaylist();
+      state.shuffleOn = !state.shuffleOn; storage.set('cp_shuffle', String(state.shuffleOn)); saveRuleForCurrentPlaylist();
       if (state.mode === 'live' && state.selectedDeviceId && !state.trueShuffleEnabled) {
         await spotifyFetch(`/me/player/shuffle?state=${state.shuffleOn}&device_id=${encodeURIComponent(state.selectedDeviceId)}`, { method: 'PUT' }).catch(() => {});
       }
@@ -1700,27 +1610,99 @@
     }
 
     // =========================================================================
-    // Rendering
+    // Sorting, Pinning, Search & Queue
     // =========================================================================
-    function switchTab(tab) {
-      state.activeTab = tab;
-      storage.set('cp_tab', tab);
-      renderAll();
+    function togglePin(pid) {
+      if (state.pinnedIds.includes(pid)) { state.pinnedIds = state.pinnedIds.filter(id => id !== pid); showToast('Unpinned'); }
+      else { state.pinnedIds = [pid, ...state.pinnedIds].slice(0, 6); showToast('Pinned to top'); }
+      storage.setJson('cp_pinned', state.pinnedIds); renderPlaylistsView(); lucide.createIcons();
+    }
+    function getFilteredSortedPlaylists() {
+      const q = state.filterQuery.trim().toLowerCase();
+      const list = state.playlists.filter(p => !q || p.name.toLowerCase().includes(q) || p.owner.toLowerCase().includes(q)).slice();
+      const c = p => (p.tracks ? p.tracks.length : (p.total || 0));
+      switch (state.playlistSort) {
+        case 'name_asc': return list.sort((a, b) => a.name.localeCompare(b.name));
+        case 'name_desc': return list.sort((a, b) => b.name.localeCompare(a.name));
+        case 'count_desc': return list.sort((a, b) => c(b) - c(a));
+        case 'count_asc': return list.sort((a, b) => c(a) - c(b));
+        default: return list;
+      }
+    }
+    function getSortedTracks(pid) {
+      const s = (state.tracksByPlaylist[pid] || []).slice();
+      switch (state.trackSort) {
+        case 'added_desc': s.sort((a, b) => (b.addedAt || '').localeCompare(a.addedAt || '')); break;
+        case 'title_asc': s.sort((a, b) => a.name.localeCompare(b.name)); break;
+        case 'title_desc': s.sort((a, b) => b.name.localeCompare(a.name)); break;
+        case 'artist_asc': s.sort((a, b) => a.artist.localeCompare(b.artist) || a.name.localeCompare(b.name)); break;
+        case 'duration_asc': s.sort((a, b) => (a.durationMs || 0) - (b.durationMs || 0)); break;
+        case 'duration_desc': s.sort((a, b) => (b.durationMs || 0) - (a.durationMs || 0)); break;
+      }
+      const q = state.filterQuery.trim().toLowerCase();
+      return q ? s.filter(t => t.name.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q) || (t.album || '').toLowerCase().includes(q)) : s;
     }
 
-    function openPlaylist(playlistId) {
-      state.activeTab = 'library';
-      state.libraryView = 'tracks';
-      state.activePlaylistId = playlistId;
-      state.filterQuery = '';
-      els.filterInput.value = '';
-      storage.set('cp_view', 'tracks');
-      storage.set('cp_active_playlist', playlistId);
-      applyRuleForPlaylist(playlistId);
+    async function runCatalogSearch() {
+      const q = els.catalogSearchInput.value.trim();
+      if (!q) { state.searchResults = []; renderSearchResults(); return; }
+      if (state.mode === 'demo') {
+        const seen = new Set(); const hits = [];
+        Object.values(state.tracksByPlaylist).flat().forEach(t => {
+          if (!seen.has(t.id) && (t.name.toLowerCase().includes(q.toLowerCase()) || t.artist.toLowerCase().includes(q.toLowerCase()))) { seen.add(t.id); hits.push(t); }
+        });
+        state.searchResults = hits; els.searchStatus.textContent = `${hits.length} demo result(s) for "${q}"`; renderSearchResults(); return;
+      }
+      els.searchStatus.textContent = `Searching Spotify for "${q}"…`;
+      try {
+        const data = await spotifyFetch(`/search?q=${encodeURIComponent(q)}&type=track&limit=25`);
+        state.searchResults = (data?.tracks?.items || []).map(t => mapSpotifyTrack(t));
+        els.searchStatus.textContent = `${state.searchResults.length} songs found for "${q}"`;
+        renderSearchResults();
+      } catch (err) { els.searchStatus.textContent = `Search failed: ${err.message}`; }
+    }
+
+    async function queueTrackNext(track) {
+      if (state.mode === 'demo') { state.currentQueue.splice(state.currentTrackIndex + 1, 0, track); showToast(`Queued next: ${track.name}`); return; }
+      if (!(await ensureTargetDevice())) return;
+      try {
+        await spotifyFetch(`/me/player/queue?uri=${encodeURIComponent(track.uri)}&device_id=${encodeURIComponent(state.selectedDeviceId)}`, { method: 'POST' });
+        showToast(`Up next: ${track.name}`);
+      } catch (err) { showToast(`Queue error: ${err.message}`); }
+    }
+
+    async function toggleHeartCurrent() {
+      const t = state.currentTrack; if (!t?.id) return;
+      const liked = state.likedTrackIds.has(t.id);
+      if (state.mode === 'live') {
+        try { await spotifyFetch(`/me/library?uris=${encodeURIComponent(t.uri)}`, { method: liked ? 'DELETE' : 'PUT' }); }
+        catch (err) { showToast(`Save error: ${err.message}`); return; }
+      }
+      if (liked) { state.likedTrackIds.delete(t.id); showToast('Removed from Liked Songs'); }
+      else { state.likedTrackIds.add(t.id); showToast('Saved to Liked Songs'); }
+      renderPlayerUI();
+    }
+
+    // =========================================================================
+    // Rendering
+    // =========================================================================
+    function switchTab(tab) { state.activeTab = tab; storage.set('cp_tab', tab); renderAll(); }
+
+    function openPlaylist(pid, highlightTrackId = null) {
+      state.activeTab = 'library'; state.libraryView = 'tracks'; state.activePlaylistId = pid;
+      state.highlightedTrackId = highlightTrackId;
+      state.filterQuery = ''; els.filterInput.value = '';
+      storage.set('cp_view', 'tracks'); storage.set('cp_active_playlist', pid);
+      applyRuleForPlaylist(pid);
       renderAll();
-      if (state.mode === 'live' && !state.tracksByPlaylist[playlistId]) {
+      if (state.mode === 'live' && !state.tracksByPlaylist[pid]) {
         els.tracksList.innerHTML = '<div class="py-12 text-center text-xs text-zinc-400">Loading tracks…</div>';
-        loadLivePlaylistTracks(playlistId);
+        loadLivePlaylistTracks(pid);
+      } else if (highlightTrackId) {
+        setTimeout(() => {
+          const el = document.querySelector(`[data-track-id="${highlightTrackId}"]`);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 120);
       }
     }
 
@@ -1729,39 +1711,51 @@
       els.libraryTab.classList.toggle('hidden', isSearch);
       els.searchTab.classList.toggle('hidden', !isSearch);
 
-      els.navLibraryBtn.className = isSearch
-        ? 'h-10 rounded-xl flex items-center justify-center gap-2 text-xs font-semibold text-zinc-400 hover:text-zinc-200 transition'
-        : 'h-10 rounded-xl flex items-center justify-center gap-2 text-xs font-semibold transition accent-soft border';
       els.navSearchBtn.className = isSearch
         ? 'h-10 rounded-xl flex items-center justify-center gap-2 text-xs font-semibold transition accent-soft border'
         : 'h-10 rounded-xl flex items-center justify-center gap-2 text-xs font-semibold text-zinc-400 hover:text-zinc-200 transition';
+      els.navLibraryBtn.className = !isSearch
+        ? 'h-10 rounded-xl flex items-center justify-center gap-2 text-xs font-semibold transition accent-soft border'
+        : 'h-10 rounded-xl flex items-center justify-center gap-2 text-xs font-semibold text-zinc-400 hover:text-zinc-200 transition';
 
-      const inTracks = !isSearch && state.libraryView === 'tracks' && state.playlists.some(p => p.id === state.activePlaylistId);
-      els.backBtn.classList.toggle('hidden', !inTracks);
-      els.brandIcon.classList.toggle('hidden', inTracks);
+      const subView = !isSearch ? state.libraryView : 'search';
+      const showBack = !isSearch && subView !== 'playlists';
+      els.backBtn.classList.toggle('hidden', !showBack);
+      els.brandIcon.classList.toggle('hidden', showBack);
 
       if (isSearch) {
         els.headerTitle.textContent = 'Search';
         els.headerSub.textContent = state.mode === 'live' ? 'Live Spotify Catalog' : 'Demo Catalog Search';
-      } else if (inTracks) {
-        const pl = state.playlists.find(p => p.id === state.activePlaylistId);
-        els.headerTitle.textContent = pl ? pl.name : 'Playlist';
-        els.headerSub.textContent = state.mode === 'live' ? `Connected · ${state.userName}` : 'Demo Mode';
-      } else {
-        els.headerTitle.textContent = 'Library';
-        els.headerSub.textContent = state.mode === 'live' ? `${state.playlists.length} collections · ${state.userName}` : 'Demo Mode · Tap Connect';
-      }
-
-      if (!isSearch) {
-        els.playlistsView.classList.toggle('hidden', inTracks);
-        els.tracksView.classList.toggle('hidden', !inTracks);
-        els.filterInput.placeholder = inTracks ? 'Filter songs in playlist...' : 'Filter playlists...';
-        const opts = inTracks ? TRACK_SORT_OPTIONS : PLAYLIST_SORT_OPTIONS;
-        const cur = inTracks ? state.trackSort : state.playlistSort;
-        els.sortSelect.innerHTML = opts.map(o => `<option value="${o.value}" class="bg-zinc-900 text-zinc-100" ${o.value === cur ? 'selected' : ''}>${o.label}</option>`).join('');
-        if (inTracks) renderTracksView(); else renderPlaylistsView();
-      } else {
         renderSearchResults();
+      } else {
+        els.playlistsView.classList.toggle('hidden', subView !== 'playlists');
+        els.tracksView.classList.toggle('hidden', subView !== 'tracks');
+        els.artistView.classList.toggle('hidden', subView !== 'artist');
+        els.albumView.classList.toggle('hidden', subView !== 'album');
+        els.libraryControlsBar.classList.toggle('hidden', subView === 'artist' || subView === 'album');
+
+        if (subView === 'playlists') {
+          els.headerTitle.textContent = 'Library';
+          els.headerSub.textContent = state.mode === 'live' ? `${state.playlists.length} collections · ${state.userName}` : 'Demo Mode · Tap Connect';
+          els.filterInput.placeholder = 'Filter playlists...';
+          els.sortSelect.innerHTML = PLAYLIST_SORT_OPTIONS.map(o => `<option value="${o.value}" class="bg-zinc-900" ${o.value === state.playlistSort ? 'selected' : ''}>${o.label}</option>`).join('');
+          renderPlaylistsView();
+        } else if (subView === 'tracks') {
+          const pl = state.playlists.find(p => p.id === state.activePlaylistId);
+          els.headerTitle.textContent = pl ? pl.name : 'Playlist';
+          els.headerSub.textContent = state.mode === 'live' ? state.userName : 'Demo Mode';
+          els.filterInput.placeholder = 'Filter songs in playlist...';
+          els.sortSelect.innerHTML = TRACK_SORT_OPTIONS.map(o => `<option value="${o.value}" class="bg-zinc-900" ${o.value === state.trackSort ? 'selected' : ''}>${o.label}</option>`).join('');
+          renderTracksView();
+        } else if (subView === 'artist') {
+          els.headerTitle.textContent = state.viewingArtist?.name || 'Artist';
+          els.headerSub.textContent = 'Artist Page';
+          renderArtistView();
+        } else if (subView === 'album') {
+          els.headerTitle.textContent = state.viewingAlbum?.name || 'Album';
+          els.headerSub.textContent = 'Original Album';
+          renderAlbumView();
+        }
       }
 
       renderLoopUI();
@@ -1773,40 +1767,32 @@
     function playlistCardHtml(p) {
       const count = p.tracks ? p.tracks.length : (p.total || 0);
       const pinned = state.pinnedIds.includes(p.id);
-      const artHtml = p.image
+      const art = p.image
         ? `<img src="${p.image}" alt="" class="w-12 h-12 rounded-xl object-cover shrink-0 shadow-md" />`
         : `<div class="w-12 h-12 rounded-xl bg-gradient-to-br ${p.gradient || 'from-emerald-600 to-zinc-900'} flex items-center justify-center shrink-0 shadow-md"><i data-lucide="${p.isLiked ? 'heart' : 'list-music'}" class="w-5 h-5 text-white"></i></div>`;
       return `
         <div class="playlist-card glass-card hover:bg-white/[0.06] rounded-2xl p-2.5 flex items-center justify-between gap-2 transition">
           <button type="button" data-open-playlist="${p.id}" class="flex items-center gap-3 min-w-0 flex-1 text-left">
-            ${artHtml}
+            ${art}
             <div class="min-w-0">
               <p class="text-sm font-semibold text-zinc-100 truncate">${escapeHtml(p.name)}</p>
               <p class="text-xs text-zinc-400 truncate mt-0.5">${count} songs · ${escapeHtml(p.owner)}</p>
             </div>
           </button>
           <div class="flex items-center gap-1 shrink-0">
-            <button type="button" data-pin-playlist="${p.id}" class="w-8 h-8 rounded-full flex items-center justify-center ${pinned ? 'accent-text bg-white/10' : 'text-zinc-500 hover:text-zinc-200'} transition" aria-label="Pin playlist" title="${pinned ? 'Unpin' : 'Pin to top'}">
-              <i data-lucide="pin" class="w-3.5 h-3.5"></i>
-            </button>
-            <button type="button" data-quick-play="${p.id}" class="w-9 h-9 rounded-full accent-soft border flex items-center justify-center active:scale-95 transition" aria-label="Play ${escapeHtml(p.name)}">
-              <i data-lucide="play" class="w-4 h-4 fill-current ml-0.5"></i>
-            </button>
+            <button type="button" data-pin-playlist="${p.id}" class="w-8 h-8 rounded-full flex items-center justify-center ${pinned ? 'accent-text bg-white/10' : 'text-zinc-500 hover:text-zinc-200'} transition" aria-label="Pin"><i data-lucide="pin" class="w-3.5 h-3.5"></i></button>
+            <button type="button" data-quick-play="${p.id}" class="w-9 h-9 rounded-full accent-soft border flex items-center justify-center active:scale-95 transition" aria-label="Play"><i data-lucide="play" class="w-4 h-4 fill-current ml-0.5"></i></button>
           </div>
-        </div>
-      `;
+        </div>`;
     }
 
     function renderPlaylistsView() {
       const list = getFilteredSortedPlaylists();
       const pinned = list.filter(p => state.pinnedIds.includes(p.id));
       const rest = list.filter(p => !state.pinnedIds.includes(p.id));
-
-      els.pinnedSection.classList.toggle('hidden', pinned.length === 0);
+      els.pinnedSection.classList.toggle('hidden', !pinned.length);
       els.pinnedGrid.innerHTML = pinned.map(playlistCardHtml).join('');
-      els.playlistsGrid.innerHTML = rest.length
-        ? rest.map(playlistCardHtml).join('')
-        : (pinned.length ? '' : '<div class="col-span-full py-12 text-center text-sm text-zinc-500">No playlists match your filter.</div>');
+      els.playlistsGrid.innerHTML = rest.length ? rest.map(playlistCardHtml).join('') : (pinned.length ? '' : '<div class="col-span-full py-12 text-center text-sm text-zinc-500">No playlists match.</div>');
     }
 
     function renderTracksView() {
@@ -1816,13 +1802,10 @@
       const total = (state.tracksByPlaylist[pl.id] || []).length || pl.total || 0;
       els.heroTitle.textContent = pl.name;
       els.heroMeta.textContent = `${total} songs · ${pl.owner}`;
-
       if (state.perPlaylistRulesEnabled && state.playlistRules[pl.id]) {
         els.ruleStatusPill.textContent = `Saved rule: Loop ${loopLabel(state.loopMode)} · ${state.shuffleOn ? 'Shuffle' : 'In Order'}`;
         els.ruleStatusPill.classList.remove('hidden');
-      } else {
-        els.ruleStatusPill.classList.add('hidden');
-      }
+      } else els.ruleStatusPill.classList.add('hidden');
 
       if (pl.image) {
         els.heroArt.className = 'w-16 h-16 rounded-2xl shrink-0 overflow-hidden shadow-xl';
@@ -1832,63 +1815,96 @@
         els.heroArt.innerHTML = `<i data-lucide="${pl.isLiked ? 'heart' : 'list-music'}" class="w-7 h-7 text-white"></i>`;
       }
 
-      if (!sorted.length) {
-        els.tracksList.innerHTML = '<div class="py-10 text-center text-sm text-zinc-500">No songs found.</div>';
-        return;
-      }
+      if (!sorted.length) { els.tracksList.innerHTML = '<div class="py-10 text-center text-sm text-zinc-500">No songs found.</div>'; return; }
 
       els.tracksList.innerHTML = sorted.map((t, idx) => {
-        const isCurrent = state.currentTrack && state.currentTrack.id === t.id;
+        const isCurrent = state.currentTrack?.id === t.id;
+        const isHighlighted = state.highlightedTrackId === t.id;
         const thumb = t.image
           ? `<img src="${t.image}" alt="" class="track-thumb w-10 h-10 rounded-lg object-cover shrink-0" />`
           : `<div class="track-thumb w-10 h-10 rounded-lg bg-gradient-to-br ${t.gradient || 'from-zinc-700 to-zinc-900'} flex items-center justify-center shrink-0"><i data-lucide="music" class="w-4 h-4 text-white/80"></i></div>`;
         return `
-          <div class="track-row flex items-center justify-between gap-2 px-2 py-2 rounded-xl transition ${isCurrent ? 'accent-soft border' : 'hover:bg-white/[0.05] border border-transparent'}">
-            <button type="button" data-play-track="${idx}" class="flex items-center gap-3 min-w-0 flex-1 text-left">
-              <div class="relative shrink-0">
-                ${thumb}
-                ${isCurrent && state.isPlaying ? '<div class="absolute inset-0 rounded-lg bg-black/55 flex items-center justify-center"><div class="flex items-end gap-0.5 h-3.5"><span class="eq-bar w-1 h-full rounded-full"></span><span class="eq-bar w-1 h-full rounded-full"></span><span class="eq-bar w-1 h-full rounded-full"></span></div></div>' : ''}
+          <div data-track-id="${escapeHtml(t.id)}" class="track-row flex items-center justify-between gap-2 px-2 py-2 rounded-xl transition ${isHighlighted ? 'highlight-pulse border' : (isCurrent ? 'accent-soft border' : 'hover:bg-white/[0.05] border border-transparent')}">
+            <div class="flex items-center gap-3 min-w-0 flex-1">
+              <button type="button" data-play-track="${idx}" class="relative shrink-0">${thumb}${isCurrent && state.isPlaying ? '<div class="absolute inset-0 rounded-lg bg-black/55 flex items-center justify-center"><div class="flex items-end gap-0.5 h-3.5"><span class="eq-bar w-1 h-full rounded-full"></span><span class="eq-bar w-1 h-full rounded-full"></span><span class="eq-bar w-1 h-full rounded-full"></span></div></div>' : ''}</button>
+              <div class="min-w-0 flex-1">
+                <button type="button" data-play-track="${idx}" class="block w-full text-left text-sm font-medium truncate ${isCurrent ? 'accent-text' : 'text-zinc-100'}">${escapeHtml(t.name)}</button>
+                <button type="button" data-open-artist-id="${escapeHtml(t.artistId || '')}" data-open-artist-name="${escapeHtml(t.artist)}" class="block text-left text-xs text-zinc-400 hover:text-zinc-200 hover:underline truncate mt-0.5">${escapeHtml(t.artist)}</button>
               </div>
-              <div class="min-w-0">
-                <p class="text-sm font-medium truncate ${isCurrent ? 'accent-text' : 'text-zinc-100'}">${escapeHtml(t.name)}</p>
-                <p class="text-xs text-zinc-400 truncate mt-0.5">${escapeHtml(t.artist)}</p>
-              </div>
-            </button>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <span class="text-[11px] tabular-nums text-zinc-500 hidden sm:inline">${formatMs(t.durationMs)}</span>
-              <button type="button" data-queue-idx="${idx}" class="w-8 h-8 rounded-full bg-white/[0.05] hover:bg-white/[0.12] flex items-center justify-center text-zinc-300 active:scale-90 transition" title="Play Next (Add to Queue)" aria-label="Add to queue">
-                <i data-lucide="list-plus" class="w-3.5 h-3.5"></i>
-              </button>
             </div>
-          </div>
-        `;
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-queue-idx="${idx}" class="w-8 h-8 rounded-full bg-white/[0.05] hover:bg-white/[0.12] flex items-center justify-center text-zinc-300 active:scale-90 transition" title="Play Next"><i data-lucide="list-plus" class="w-3.5 h-3.5"></i></button>
+            </div>
+          </div>`;
       }).join('');
     }
 
-    function renderSearchResults() {
-      if (!state.searchResults.length) {
-        els.searchResults.innerHTML = '';
-        return;
-      }
-      els.searchResults.innerHTML = state.searchResults.map((t, idx) => {
-        const thumb = t.image
-          ? `<img src="${t.image}" alt="" class="w-11 h-11 rounded-xl object-cover shrink-0" />`
-          : `<div class="w-11 h-11 rounded-xl bg-gradient-to-br ${t.gradient || 'from-zinc-700 to-zinc-900'} flex items-center justify-center shrink-0"><i data-lucide="music" class="w-4 h-4 text-white/80"></i></div>`;
-        return `
-          <div class="glass-card rounded-2xl p-2 flex items-center justify-between gap-2.5">
-            <button type="button" data-search-play="${idx}" class="flex items-center gap-3 min-w-0 flex-1 text-left">
-              ${thumb}
-              <div class="min-w-0">
-                <p class="text-sm font-semibold text-zinc-100 truncate">${escapeHtml(t.name)}</p>
-                <p class="text-xs text-zinc-400 truncate mt-0.5">${escapeHtml(t.artist)} · ${formatMs(t.durationMs)}</p>
-              </div>
-            </button>
-            <button type="button" data-search-queue="${idx}" class="w-9 h-9 rounded-full bg-white/[0.07] hover:bg-white/[0.14] flex items-center justify-center text-zinc-200 shrink-0 active:scale-90 transition" title="Add to Up Next" aria-label="Add to queue">
-              <i data-lucide="list-plus" class="w-4 h-4"></i>
-            </button>
+    function renderArtistView() {
+      const a = state.viewingArtist; if (!a) return;
+      els.artistNameTitle.textContent = a.name;
+      els.artistMeta.textContent = a.followers || 'Artist';
+      els.artistAvatar.innerHTML = a.image
+        ? `<img src="${a.image}" alt="" class="w-full h-full object-cover" />`
+        : '<i data-lucide="user" class="w-8 h-8 text-zinc-400"></i>';
+      els.artistTracksList.innerHTML = a.tracks.length ? a.tracks.map((t, i) => `
+        <div class="glass-card rounded-xl p-2 flex items-center justify-between gap-2">
+          <button type="button" data-artist-play="${i}" class="flex items-center gap-3 min-w-0 flex-1 text-left">
+            ${t.image ? `<img src="${t.image}" class="w-10 h-10 rounded-lg object-cover shrink-0"/>` : `<div class="w-10 h-10 rounded-lg bg-gradient-to-br ${t.gradient || 'from-zinc-700 to-zinc-900'} flex items-center justify-center shrink-0"><i data-lucide="music" class="w-4 h-4 text-white"></i></div>`}
+            <div class="min-w-0"><p class="text-sm font-medium text-zinc-100 truncate">${escapeHtml(t.name)}</p><p class="text-xs text-zinc-400 truncate">${escapeHtml(t.album)}</p></div>
+          </button>
+          <button type="button" data-artist-add="${i}" class="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.14] flex items-center justify-center text-zinc-200 shrink-0" title="Add to playlist"><i data-lucide="folder-plus" class="w-3.5 h-3.5"></i></button>
+        </div>
+      `).join('') : '<p class="text-xs text-zinc-500 py-4">Loading artist songs…</p>';
+
+      els.artistAlbumsGrid.innerHTML = a.albums.map((alb, i) => `
+        <button type="button" data-artist-album="${i}" class="glass-card rounded-2xl p-2 text-left hover:bg-white/[0.06] transition">
+          ${alb.image ? `<img src="${alb.image}" class="w-full aspect-square rounded-xl object-cover mb-2"/>` : `<div class="w-full aspect-square rounded-xl bg-gradient-to-br ${alb.gradient || 'from-zinc-700 to-zinc-900'} flex items-center justify-center mb-2"><i data-lucide="disc" class="w-8 h-8 text-white/80"></i></div>`}
+          <p class="text-xs font-semibold text-zinc-100 truncate">${escapeHtml(alb.name)}</p>
+          <p class="text-[11px] text-zinc-400 truncate">${escapeHtml(alb.releaseDate || alb.artist)}</p>
+        </button>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    function renderAlbumView() {
+      const alb = state.viewingAlbum; if (!alb) return;
+      els.albumHeroTitle.textContent = alb.name;
+      els.albumArtistLink.textContent = alb.artist;
+      els.albumHeroArt.innerHTML = alb.image
+        ? `<img src="${alb.image}" class="w-full h-full object-cover" />`
+        : `<div class="w-full h-full bg-gradient-to-br ${alb.gradient || 'from-emerald-600 to-zinc-900'} flex items-center justify-center"><i data-lucide="disc" class="w-8 h-8 text-white"></i></div>`;
+      els.albumTracksList.innerHTML = alb.tracks.length ? alb.tracks.map((t, i) => `
+        <div class="glass-card rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+          <button type="button" data-album-play="${i}" class="flex items-center gap-3 min-w-0 flex-1 text-left">
+            <span class="text-xs tabular-nums text-zinc-500 w-5">${i + 1}</span>
+            <div class="min-w-0"><p class="text-sm font-medium text-zinc-100 truncate">${escapeHtml(t.name)}</p><p class="text-xs text-zinc-400 truncate">${escapeHtml(t.artist)}</p></div>
+          </button>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" data-album-add="${i}" class="w-8 h-8 rounded-full bg-white/[0.05] hover:bg-white/[0.12] flex items-center justify-center text-zinc-300" title="Add to playlist"><i data-lucide="folder-plus" class="w-3.5 h-3.5"></i></button>
           </div>
-        `;
-      }).join('');
+        </div>
+      `).join('') : '<p class="text-xs text-zinc-500 py-4">Loading album tracks…</p>';
+      lucide.createIcons();
+    }
+
+    function renderSearchResults() {
+      if (!state.searchResults.length) { els.searchResults.innerHTML = ''; return; }
+      els.searchResults.innerHTML = state.searchResults.map((t, idx) => `
+        <div class="glass-card rounded-2xl p-2 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-3 min-w-0 flex-1">
+            <button type="button" data-search-play="${idx}" class="shrink-0">
+              ${t.image ? `<img src="${t.image}" class="w-11 h-11 rounded-xl object-cover" />` : `<div class="w-11 h-11 rounded-xl bg-gradient-to-br ${t.gradient || 'from-zinc-700 to-zinc-900'} flex items-center justify-center"><i data-lucide="music" class="w-4 h-4 text-white"></i></div>`}
+            </button>
+            <div class="min-w-0 flex-1">
+              <button type="button" data-search-play="${idx}" class="block w-full text-left text-sm font-semibold text-zinc-100 truncate">${escapeHtml(t.name)}</button>
+              <button type="button" data-open-artist-id="${escapeHtml(t.artistId || '')}" data-open-artist-name="${escapeHtml(t.artist)}" class="block text-left text-xs text-zinc-400 hover:text-zinc-200 hover:underline truncate mt-0.5">${escapeHtml(t.artist)} · ${formatMs(t.durationMs)}</button>
+            </div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" data-search-add="${idx}" class="w-9 h-9 rounded-full accent-soft border flex items-center justify-center active:scale-90 transition" title="Add to Playlist" aria-label="Add to Playlist"><i data-lucide="folder-plus" class="w-4 h-4"></i></button>
+            <button type="button" data-search-queue="${idx}" class="w-9 h-9 rounded-full bg-white/[0.07] hover:bg-white/[0.14] flex items-center justify-center text-zinc-200 active:scale-90 transition" title="Add to Up Next" aria-label="Queue next"><i data-lucide="list-plus" class="w-4 h-4"></i></button>
+          </div>
+        </div>`).join('');
       lucide.createIcons();
     }
 
@@ -1901,8 +1917,7 @@
       const loopSvg = m === 'track'
         ? '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/></svg>'
         : '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
-      els.loopBtn.innerHTML = loopSvg;
-      els.miniLoopBtn.innerHTML = loopSvg;
+      els.loopBtn.innerHTML = loopSvg; els.miniLoopBtn.innerHTML = loopSvg;
 
       if (m === 'off') {
         els.loopStripBtn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold bg-white/[0.04] text-zinc-400 border border-white/[0.08] shrink-0 active:scale-95 transition';
@@ -1917,7 +1932,6 @@
         els.miniLoopBtn.className = 'w-9 h-9 rounded-full flex items-center justify-center border border-amber-500/45 bg-amber-500/20 text-amber-300 active:scale-95 transition';
         els.loopBtn.className = 'w-11 h-11 rounded-full flex items-center justify-center border border-amber-500/50 bg-amber-500/20 text-amber-300 active:scale-95 transition';
       }
-
       els.shuffleBtn.className = state.shuffleOn
         ? 'w-11 h-11 rounded-full flex items-center justify-center accent-text active:scale-95 transition'
         : 'w-11 h-11 rounded-full flex items-center justify-center text-zinc-400 hover:text-white active:scale-95 transition';
@@ -1932,22 +1946,19 @@
         els.miniTitle.textContent = t.name;
         els.miniArtist.textContent = t.artist;
         els.sheetTitle.textContent = t.name;
-        els.sheetArtist.textContent = t.artist;
-        els.sheetContext.textContent = state.currentPlaylistName || 'Library';
+        els.sheetArtistText.textContent = t.artist;
         const art = t.bigImage || t.image;
         if (art) {
           els.miniArt.innerHTML = `<img src="${art}" alt="" class="w-full h-full object-cover" />`;
-          els.sheetArt.innerHTML = `<img src="${art}" alt="" class="w-full h-full object-cover" />`;
+          els.sheetArt.innerHTML = `<img src="${art}" alt="" class="w-full h-full object-cover pointer-events-none" />`;
         } else {
           els.miniArt.className = `w-10 h-10 rounded-xl shrink-0 flex items-center justify-center overflow-hidden bg-gradient-to-br ${t.gradient || 'from-emerald-600 to-zinc-800'}`;
           els.miniArt.innerHTML = '<i data-lucide="music" class="w-4 h-4 text-white/90"></i>';
-          els.sheetArt.className = `w-60 h-60 sm:w-68 sm:h-68 rounded-3xl border border-white/10 shadow-2xl flex items-center justify-center overflow-hidden bg-gradient-to-br ${t.gradient || 'from-emerald-600 to-zinc-900'}`;
+          els.sheetArt.className = `w-60 h-60 sm:w-64 sm:h-64 rounded-3xl border border-white/10 shadow-2xl flex items-center justify-center overflow-hidden bg-gradient-to-br ${t.gradient || 'from-emerald-600 to-zinc-900'}`;
           els.sheetArt.innerHTML = '<i data-lucide="disc-3" class="w-20 h-20 text-white/80"></i>';
         }
         const liked = state.likedTrackIds.has(t.id);
-        els.heartBtn.className = liked
-          ? 'w-10 h-10 rounded-full flex items-center justify-center text-rose-400 hover:bg-white/10 shrink-0 active:scale-90 transition'
-          : 'w-10 h-10 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 shrink-0 active:scale-90 transition';
+        els.heartBtn.className = liked ? 'w-9 h-9 rounded-full flex items-center justify-center text-rose-400 hover:bg-white/10 active:scale-90 transition' : 'w-9 h-9 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 active:scale-90 transition';
         els.heartIcon.classList.toggle('fill-current', liked);
       }
 
@@ -1959,8 +1970,6 @@
         : '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="currentColor" class="ml-0.5"><polygon points="6,4 20,12 6,20"/></svg>';
       els.miniPlayBtn.innerHTML = miniSvg;
       els.playPauseBtn.innerHTML = bigSvg;
-      els.miniPlayBtn.setAttribute('aria-label', state.isPlaying ? 'Pause' : 'Play');
-      els.playPauseBtn.setAttribute('aria-label', state.isPlaying ? 'Pause' : 'Play');
       els.volumeBar.value = String(state.volumePct);
       els.volumeLabel.textContent = `${state.volumePct}%`;
       renderProgressOnly();
@@ -1983,250 +1992,302 @@
         return;
       }
       const found = state.devices.find(d => d.id === state.selectedDeviceId);
-      els.deviceLabel.textContent = found ? found.name : (state.sdkReady ? 'This Phone' : 'Output');
-      els.sheetDeviceName.textContent = found ? found.name : 'This Phone (Browser Audio)';
+      els.deviceLabel.textContent = found ? found.name : 'Output';
+      els.sheetDeviceName.textContent = found ? found.name : 'This Phone';
     }
 
     function renderDeviceModalList() {
       const rows = [];
-      if (state.mode === 'live' && state.sdkDeviceId) {
-        rows.push({ id: state.sdkDeviceId, name: 'This Phone (Browser Audio)', sub: 'Phone speaker / Bluetooth default', isBrowser: true });
-      }
-      state.devices.forEach(d => {
-        if (d.id === state.sdkDeviceId) return;
-        rows.push({ id: d.id, name: d.name, sub: d.type || 'Spotify Connect', isBrowser: false });
-      });
-      if (!rows.length) {
-        els.deviceList.innerHTML = '<p class="text-xs text-zinc-400 py-3">Initializing phone audio… Tap Refresh in a moment.</p>';
-        return;
-      }
-      els.deviceList.innerHTML = rows.map(d => {
+      if (state.mode === 'live' && state.sdkDeviceId) rows.push({ id: state.sdkDeviceId, name: 'This Phone (Browser Audio)', sub: 'Supports independent in-app volume', isBrowser: true });
+      state.devices.forEach(d => { if (d.id !== state.sdkDeviceId) rows.push({ id: d.id, name: d.name, sub: d.type || 'Spotify Connect', isBrowser: false }); });
+      els.deviceList.innerHTML = rows.length ? rows.map(d => {
         const sel = d.id === state.selectedDeviceId;
-        return `
-          <button type="button" data-select-device="${d.id}" data-is-browser="${d.isBrowser ? '1' : '0'}" class="w-full flex items-center justify-between gap-2 px-3.5 py-3 rounded-2xl border text-left transition ${sel ? 'accent-soft' : 'bg-white/[0.04] border-white/[0.08] text-zinc-200 hover:bg-white/[0.08]'}">
-            <div class="flex items-center gap-3 min-w-0">
-              <i data-lucide="${d.isBrowser ? 'smartphone' : 'speaker'}" class="w-4 h-4 shrink-0"></i>
-              <div class="min-w-0">
-                <p class="text-xs font-semibold truncate">${escapeHtml(d.name)}</p>
-                <p class="text-[11px] opacity-70 truncate">${escapeHtml(d.sub)}</p>
-              </div>
-            </div>
-            ${sel ? '<span class="text-[10px] font-bold uppercase tracking-wider shrink-0">Active</span>' : ''}
-          </button>
-        `;
-      }).join('');
+        return `<button type="button" data-select-device="${d.id}" data-is-browser="${d.isBrowser ? '1' : '0'}" class="w-full flex items-center justify-between gap-2 px-3.5 py-3 rounded-2xl border text-left transition ${sel ? 'accent-soft' : 'bg-white/[0.04] border-white/[0.08] text-zinc-200 hover:bg-white/[0.08]'}">
+          <div class="flex items-center gap-3 min-w-0"><i data-lucide="${d.isBrowser ? 'smartphone' : 'speaker'}" class="w-4 h-4 shrink-0"></i><div class="min-w-0"><p class="text-xs font-semibold truncate">${escapeHtml(d.name)}</p><p class="text-[11px] opacity-70 truncate">${escapeHtml(d.sub)}</p></div></div>
+          ${sel ? '<span class="text-[10px] font-bold uppercase shrink-0">Active</span>' : ''}
+        </button>`;
+      }).join('') : '<p class="text-xs text-zinc-400 py-3">No devices found yet. Open Spotify once or tap Refresh.</p>';
       lucide.createIcons();
+    }
+
+    // =========================================================================
+    // Interactive Sliding Swipe Handler (Art physically tracks finger!)
+    // =========================================================================
+    let swipeStartX = 0, swipeStartY = 0, swipeActive = false, swipeDir = null;
+    els.swipeArea.addEventListener('touchstart', e => {
+      swipeStartX = e.touches[0].clientX;
+      swipeStartY = e.touches[0].clientY;
+      swipeActive = true;
+      swipeDir = null;
+      els.sheetArt.style.transition = 'none';
+    }, { passive: true });
+
+    els.swipeArea.addEventListener('touchmove', e => {
+      if (!swipeActive) return;
+      const dx = e.touches[0].clientX - swipeStartX;
+      const dy = e.touches[0].clientY - swipeStartY;
+      if (!swipeDir && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+        swipeDir = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+      }
+      if (swipeDir === 'x') {
+        const rot = Math.max(-12, Math.min(12, dx * 0.045));
+        const op = Math.max(0.35, 1 - Math.abs(dx) / 300);
+        els.sheetArt.style.transform = `translateX(${dx}px) rotate(${rot}deg)`;
+        els.sheetArt.style.opacity = String(op);
+      } else if (swipeDir === 'y' && dy > 0) {
+        els.sheetArt.style.transform = `translateY(${Math.min(90, dy * 0.5)}px) scale(${Math.max(0.9, 1 - dy / 800)})`;
+      }
+    }, { passive: true });
+
+    els.swipeArea.addEventListener('touchend', e => {
+      if (!swipeActive) return;
+      swipeActive = false;
+      const dx = e.changedTouches[0].clientX - swipeStartX;
+      const dy = e.changedTouches[0].clientY - swipeStartY;
+
+      if (swipeDir === 'x' && Math.abs(dx) > 65) {
+        const goingNext = dx < 0;
+        els.sheetArt.style.transition = 'transform 0.2s ease-out, opacity 0.2s ease-out';
+        els.sheetArt.style.transform = `translateX(${goingNext ? '-120%' : '120%'}) rotate(${goingNext ? -10 : 10}deg)`;
+        els.sheetArt.style.opacity = '0';
+        setTimeout(async () => {
+          await skipTrack(goingNext ? 1 : -1, true); // Preserve paused state!
+          els.sheetArt.style.transition = 'none';
+          els.sheetArt.style.transform = `translateX(${goingNext ? '45%' : '-45%'})`;
+          requestAnimationFrame(() => {
+            els.sheetArt.style.transition = 'transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease-out';
+            els.sheetArt.style.transform = 'translateX(0) rotate(0deg)';
+            els.sheetArt.style.opacity = '1';
+          });
+        }, 180);
+      } else if (swipeDir === 'y' && dy > 75) {
+        els.sheetArt.style.transition = 'transform 0.2s ease';
+        els.sheetArt.style.transform = 'translate(0, 0)';
+        closeFullSheet();
+      } else {
+        els.sheetArt.style.transition = 'transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease';
+        els.sheetArt.style.transform = 'translateX(0) rotate(0deg)';
+        els.sheetArt.style.opacity = '1';
+      }
+    }, { passive: true });
+
+    // =========================================================================
+    // Export Helpers
+    // =========================================================================
+    function openExportModal(pid = null) {
+      state.exportTargetPlaylistId = pid;
+      const pl = pid ? state.playlists.find(p => p.id === pid) : null;
+      els.exportModalTitle.textContent = pl ? `Export "${pl.name}"` : 'Export Entire Library';
+      els.exportModal.classList.remove('hidden');
+    }
+    async function gatherExportRows() {
+      const dedupe = els.dedupeExportChk.checked; const seen = new Set(); const rows = [];
+      const targets = state.exportTargetPlaylistId ? state.playlists.filter(p => p.id === state.exportTargetPlaylistId) : state.playlists;
+      for (const pl of targets) {
+        if (state.mode === 'live' && !state.tracksByPlaylist[pl.id]) await loadLivePlaylistTracks(pl.id, true);
+        for (const t of (state.tracksByPlaylist[pl.id] || [])) {
+          const key = `${t.name.toLowerCase()}::${t.artist.toLowerCase()}`;
+          if (dedupe && seen.has(key)) continue;
+          seen.add(key);
+          rows.push({ playlist: pl.name, title: t.name, artist: t.artist, album: t.album || '', duration: formatMs(t.durationMs), uri: t.uri || '', addedAt: t.addedAt || '' });
+        }
+      }
+      return rows;
+    }
+    function triggerDownload(name, content, mime) {
+      const url = URL.createObjectURL(new Blob([content], { type: mime }));
+      const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    function csvCell(v) { const s = String(v || ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }
+    function copyTextSafe(text, okMsg) {
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => showToast(okMsg)).catch(() => fallbackCopy(text, okMsg));
+      else fallbackCopy(text, okMsg);
+    }
+    function fallbackCopy(text, okMsg) {
+      const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); showToast(okMsg); } catch { showToast('Copy failed'); }
+      document.body.removeChild(ta);
     }
 
     // =========================================================================
     // Event Wiring
     // =========================================================================
-    els.navLibraryBtn.addEventListener('click', () => switchTab('library'));
     els.navSearchBtn.addEventListener('click', () => { switchTab('search'); els.catalogSearchInput.focus(); });
-
+    els.navLibraryBtn.addEventListener('click', () => switchTab('library'));
     els.backBtn.addEventListener('click', () => {
-      state.libraryView = 'playlists';
-      state.filterQuery = '';
-      els.filterInput.value = '';
-      storage.set('cp_view', 'playlists');
-      renderAll();
+      state.libraryView = 'playlists'; state.highlightedTrackId = null;
+      state.filterQuery = ''; els.filterInput.value = ''; storage.set('cp_view', 'playlists'); renderAll();
     });
 
     els.filterInput.addEventListener('input', e => {
-      state.filterQuery = e.target.value;
-      els.clearFilterBtn.classList.toggle('hidden', !state.filterQuery);
-      if (state.libraryView === 'tracks') renderTracksView(); else renderPlaylistsView();
-      lucide.createIcons();
+      state.filterQuery = e.target.value; els.clearFilterBtn.classList.toggle('hidden', !state.filterQuery);
+      if (state.libraryView === 'tracks') renderTracksView(); else renderPlaylistsView(); lucide.createIcons();
     });
-    els.clearFilterBtn.addEventListener('click', () => {
-      state.filterQuery = ''; els.filterInput.value = ''; els.clearFilterBtn.classList.add('hidden'); renderAll();
-    });
+    els.clearFilterBtn.addEventListener('click', () => { state.filterQuery = ''; els.filterInput.value = ''; els.clearFilterBtn.classList.add('hidden'); renderAll(); });
     els.sortSelect.addEventListener('change', e => {
-      if (state.libraryView === 'tracks') {
-        state.trackSort = e.target.value;
-        storage.set('cp_track_sort', state.trackSort);
-        saveRuleForCurrentPlaylist();
-        renderTracksView();
-      } else {
-        state.playlistSort = e.target.value;
-        storage.set('cp_playlist_sort', state.playlistSort);
-        renderPlaylistsView();
-      }
+      if (state.libraryView === 'tracks') { state.trackSort = e.target.value; storage.set('cp_track_sort', state.trackSort); saveRuleForCurrentPlaylist(); renderTracksView(); }
+      else { state.playlistSort = e.target.value; storage.set('cp_playlist_sort', state.playlistSort); renderPlaylistsView(); }
       lucide.createIcons();
     });
 
-    // Playlist Grid Actions (Open / Pin / Quick Play)
     els.playlistsView.addEventListener('click', e => {
-      const pinBtn = e.target.closest('[data-pin-playlist]');
-      if (pinBtn) { togglePin(pinBtn.getAttribute('data-pin-playlist')); return; }
-      const playBtn = e.target.closest('[data-quick-play]');
-      if (playBtn) {
-        const pid = playBtn.getAttribute('data-quick-play');
+      const pin = e.target.closest('[data-pin-playlist]'); if (pin) { togglePin(pin.getAttribute('data-pin-playlist')); return; }
+      const qp = e.target.closest('[data-quick-play]');
+      if (qp) {
+        const pid = qp.getAttribute('data-quick-play'); const pl = state.playlists.find(p => p.id === pid);
         applyRuleForPlaylist(pid);
-        if (state.mode === 'live' && !state.tracksByPlaylist[pid]) {
-          loadLivePlaylistTracks(pid, true).then(() => playFromPlaylist(pid, 0));
-        } else playFromPlaylist(pid, 0);
+        const go = () => playTrackList(getSortedTracks(pid), 0, pl?.name || 'Playlist', pl?.isLiked ? null : pl?.uri, pid);
+        if (state.mode === 'live' && !state.tracksByPlaylist[pid]) loadLivePlaylistTracks(pid, true).then(go); else go();
         return;
       }
-      const openBtn = e.target.closest('[data-open-playlist]');
-      if (openBtn) openPlaylist(openBtn.getAttribute('data-open-playlist'));
+      const open = e.target.closest('[data-open-playlist]'); if (open) openPlaylist(open.getAttribute('data-open-playlist'));
     });
 
-    // Tracklist Actions (Play / Queue Next)
     els.tracksList.addEventListener('click', e => {
+      const artBtn = e.target.closest('[data-open-artist-name]');
+      if (artBtn) { openArtistView(artBtn.getAttribute('data-open-artist-id'), artBtn.getAttribute('data-open-artist-name')); return; }
       const qBtn = e.target.closest('[data-queue-idx]');
-      if (qBtn) {
-        const t = getSortedTracks(state.activePlaylistId)[Number(qBtn.getAttribute('data-queue-idx'))];
-        if (t) queueTrackNext(t);
-        return;
+      if (qBtn) { const t = getSortedTracks(state.activePlaylistId)[Number(qBtn.getAttribute('data-queue-idx'))]; if (t) queueTrackNext(t); return; }
+      const pBtn = e.target.closest('[data-play-track]');
+      if (pBtn) {
+        const pl = state.playlists.find(p => p.id === state.activePlaylistId);
+        playTrackList(getSortedTracks(state.activePlaylistId), Number(pBtn.getAttribute('data-play-track')), pl?.name || 'Playlist', pl?.isLiked ? null : pl?.uri, state.activePlaylistId);
       }
-      const playRow = e.target.closest('[data-play-track]');
-      if (playRow) playFromPlaylist(state.activePlaylistId, Number(playRow.getAttribute('data-play-track')));
     });
-    els.playAllBtn.addEventListener('click', () => playFromPlaylist(state.activePlaylistId, 0));
+    els.playAllBtn.addEventListener('click', () => {
+      const pl = state.playlists.find(p => p.id === state.activePlaylistId);
+      playTrackList(getSortedTracks(state.activePlaylistId), 0, pl?.name || 'Playlist', pl?.isLiked ? null : pl?.uri, state.activePlaylistId);
+    });
 
-    // Catalog Search Actions
+    // Artist & Album View Clicks
+    els.artistTracksList.addEventListener('click', e => {
+      const add = e.target.closest('[data-artist-add]'); if (add) { openAddToPlaylistModal(state.viewingArtist.tracks[Number(add.getAttribute('data-artist-add'))]); return; }
+      const play = e.target.closest('[data-artist-play]'); if (play) playTrackList(state.viewingArtist.tracks, Number(play.getAttribute('data-artist-play')), state.viewingArtist.name);
+    });
+    els.artistAlbumsGrid.addEventListener('click', e => {
+      const albBtn = e.target.closest('[data-artist-album]');
+      if (albBtn) { const a = state.viewingArtist.albums[Number(albBtn.getAttribute('data-artist-album'))]; if (a) openAlbumView(a.id, a.name, a.artist, a.artistId); }
+    });
+    els.albumArtistLink.addEventListener('click', () => { if (state.viewingAlbum) openArtistView(state.viewingAlbum.artistId, state.viewingAlbum.artist); });
+    els.playAlbumBtn.addEventListener('click', () => { if (state.viewingAlbum) playTrackList(state.viewingAlbum.tracks, 0, state.viewingAlbum.name, state.viewingAlbum.uri); });
+    els.albumTracksList.addEventListener('click', e => {
+      const add = e.target.closest('[data-album-add]'); if (add) { openAddToPlaylistModal(state.viewingAlbum.tracks[Number(add.getAttribute('data-album-add'))]); return; }
+      const play = e.target.closest('[data-album-play]'); if (play) playTrackList(state.viewingAlbum.tracks, Number(play.getAttribute('data-album-play')), state.viewingAlbum.name, state.viewingAlbum.uri);
+    });
+
+    // Search Tab Clicks (Play, Add to Playlist, Queue, Open Artist)
     els.runSearchBtn.addEventListener('click', runCatalogSearch);
     els.catalogSearchInput.addEventListener('keydown', e => { if (e.key === 'Enter') runCatalogSearch(); });
     els.catalogSearchInput.addEventListener('input', e => els.clearCatalogBtn.classList.toggle('hidden', !e.target.value));
-    els.clearCatalogBtn.addEventListener('click', () => {
-      els.catalogSearchInput.value = ''; els.clearCatalogBtn.classList.add('hidden');
-      state.searchResults = []; els.searchResults.innerHTML = '';
-    });
+    els.clearCatalogBtn.addEventListener('click', () => { els.catalogSearchInput.value = ''; els.clearCatalogBtn.classList.add('hidden'); state.searchResults = []; els.searchResults.innerHTML = ''; });
     els.searchResults.addEventListener('click', e => {
-      const qBtn = e.target.closest('[data-search-queue]');
-      if (qBtn) { const t = state.searchResults[Number(qBtn.getAttribute('data-search-queue'))]; if (t) queueTrackNext(t); return; }
-      const pBtn = e.target.closest('[data-search-play]');
-      if (pBtn) { const t = state.searchResults[Number(pBtn.getAttribute('data-search-play'))]; if (t) playSingleTrack(t, 'Search'); }
+      const artBtn = e.target.closest('[data-open-artist-name]'); if (artBtn) { openArtistView(artBtn.getAttribute('data-open-artist-id'), artBtn.getAttribute('data-open-artist-name')); return; }
+      const addBtn = e.target.closest('[data-search-add]'); if (addBtn) { openAddToPlaylistModal(state.searchResults[Number(addBtn.getAttribute('data-search-add'))]); return; }
+      const qBtn = e.target.closest('[data-search-queue]'); if (qBtn) { const t = state.searchResults[Number(qBtn.getAttribute('data-search-queue'))]; if (t) queueTrackNext(t); return; }
+      const pBtn = e.target.closest('[data-search-play]'); if (pBtn) { const t = state.searchResults[Number(pBtn.getAttribute('data-search-play'))]; if (t) playSingleTrack(t, 'Search'); }
     });
 
-    // Player & Sheet Controls + Swipe Gestures
-    els.expandPlayerBtn.addEventListener('click', () => {
-      els.fullPlayerSheet.classList.remove('sheet-closed'); els.fullPlayerSheet.classList.add('sheet-open');
+    // Full-Screen Player Buttons
+    els.expandPlayerBtn.addEventListener('click', () => { els.fullPlayerSheet.classList.remove('sheet-closed'); els.fullPlayerSheet.classList.add('sheet-open'); });
+    els.collapsePlayerBtn.addEventListener('click', closeFullSheet);
+    els.viewAlbumTopBtn.addEventListener('click', () => {
+      const t = state.currentTrack; if (t) openAlbumView(t.albumId, t.album, t.artist, t.artistId);
     });
-    els.collapsePlayerBtn.addEventListener('click', () => {
-      els.fullPlayerSheet.classList.remove('sheet-open'); els.fullPlayerSheet.classList.add('sheet-closed');
+    els.sheetArtistBtn.addEventListener('click', () => {
+      const t = state.currentTrack; if (t) openArtistView(t.artistId, t.artist);
     });
-
-    let touchStartX = 0, touchStartY = 0;
-    els.swipeArea.addEventListener('touchstart', e => {
-      touchStartX = e.changedTouches[0].screenX;
-      touchStartY = e.changedTouches[0].screenY;
-    }, { passive: true });
-    els.swipeArea.addEventListener('touchend', e => {
-      const dx = e.changedTouches[0].screenX - touchStartX;
-      const dy = e.changedTouches[0].screenY - touchStartY;
-      if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy)) {
-        skipTrack(dx < 0 ? 1 : -1);
-      } else if (dy > 75 && Math.abs(dy) > Math.abs(dx)) {
-        els.fullPlayerSheet.classList.remove('sheet-open');
-        els.fullPlayerSheet.classList.add('sheet-closed');
-      }
-    }, { passive: true });
+    els.findInPlaylistsBtn.addEventListener('click', openFindInPlaylists);
+    els.addCurrentToPlBtn.addEventListener('click', () => openAddToPlaylistModal(state.currentTrack));
+    els.heartBtn.addEventListener('click', toggleHeartCurrent);
 
     els.miniPlayBtn.addEventListener('click', togglePlayPause);
     els.playPauseBtn.addEventListener('click', togglePlayPause);
-    els.miniNextBtn.addEventListener('click', () => skipTrack(1));
-    els.nextBtn.addEventListener('click', () => skipTrack(1));
-    els.prevBtn.addEventListener('click', () => skipTrack(-1));
+    els.miniNextBtn.addEventListener('click', () => skipTrack(1, false));
+    els.nextBtn.addEventListener('click', () => skipTrack(1, false));
+    els.prevBtn.addEventListener('click', () => skipTrack(-1, false));
     els.miniLoopBtn.addEventListener('click', cycleLoopMode);
     els.loopBtn.addEventListener('click', cycleLoopMode);
     els.loopStripBtn.addEventListener('click', cycleLoopMode);
     els.shuffleBtn.addEventListener('click', toggleShuffle);
     els.shuffleStripBtn.addEventListener('click', toggleShuffle);
-    els.heartBtn.addEventListener('click', toggleHeartCurrent);
     els.enablePhoneAudioBtn.addEventListener('click', async () => { await unlockPhoneAudio(); showToast('Phone audio enabled'); });
 
     els.seekBar.addEventListener('input', e => {
-      const targetMs = Math.floor((Number(e.target.value) / 100) * state.durationMs);
-      state.positionMs = targetMs;
-      renderProgressOnly();
+      const ms = Math.floor((Number(e.target.value) / 100) * state.durationMs);
+      state.positionMs = ms; renderProgressOnly();
       if (state.mode === 'live' && state.selectedDeviceId) {
-        if (state.sdkPlayer && state.selectedDeviceId === state.sdkDeviceId) state.sdkPlayer.seek(targetMs).catch(() => {});
-        else spotifyFetch(`/me/player/seek?position_ms=${targetMs}&device_id=${encodeURIComponent(state.selectedDeviceId)}`, { method: 'PUT' }).catch(() => {});
+        if (state.sdkPlayer && state.selectedDeviceId === state.sdkDeviceId) state.sdkPlayer.seek(ms).catch(() => {});
+        else spotifyFetch(`/me/player/seek?position_ms=${ms}&device_id=${encodeURIComponent(state.selectedDeviceId)}`, { method: 'PUT' }).catch(() => {});
       }
     });
-
     els.volumeBar.addEventListener('input', e => setPlayerVolume(Number(e.target.value)));
     els.volDownBtn.addEventListener('click', () => setPlayerVolume(state.volumePct - 5));
     els.volUpBtn.addEventListener('click', () => setPlayerVolume(state.volumePct + 5));
 
-    // Export Modal Wiring
+    // Add to Playlist & Find in Playlists Modals
+    els.closeAddToPlModal.addEventListener('click', () => els.addToPlModal.classList.add('hidden'));
+    els.addToPlModal.addEventListener('click', e => { if (e.target === els.addToPlModal) els.addToPlModal.classList.add('hidden'); });
+    els.addToPlList.addEventListener('click', e => { const b = e.target.closest('[data-target-pl]'); if (b) addPendingTrackToPlaylist(b.getAttribute('data-target-pl')); });
+
+    els.closeInPlModal.addEventListener('click', () => els.inPlaylistsModal.classList.add('hidden'));
+    els.inPlaylistsModal.addEventListener('click', e => { if (e.target === els.inPlaylistsModal) els.inPlaylistsModal.classList.add('hidden'); });
+    els.inPlList.addEventListener('click', e => {
+      const b = e.target.closest('[data-jump-pl]');
+      if (!b) return;
+      els.inPlaylistsModal.classList.add('hidden');
+      closeFullSheet();
+      openPlaylist(b.getAttribute('data-jump-pl'), b.getAttribute('data-jump-track'));
+    });
+
+    // Color Wheel + Shade Grid Drawer
+    els.themeBtn.addEventListener('click', () => { applyTheme(); els.themeModal.classList.remove('hidden'); });
+    els.closeThemeModal.addEventListener('click', () => els.themeModal.classList.add('hidden'));
+    els.themeModal.addEventListener('click', e => { if (e.target === els.themeModal) els.themeModal.classList.add('hidden'); });
+    els.colorWheelInput.addEventListener('input', e => { state.accentHex = e.target.value; storage.set('cp_accent_hex', state.accentHex); applyTheme(); });
+    els.shadeGrid.addEventListener('click', e => { const b = e.target.closest('[data-shade]'); if (b) { state.accentHex = b.getAttribute('data-shade'); storage.set('cp_accent_hex', state.accentHex); applyTheme(); } });
+    els.oledToggleBtn.addEventListener('click', () => { state.oledBlack = !state.oledBlack; storage.set('cp_oled', String(state.oledBlack)); applyTheme(); });
+    els.densityToggleBtn.addEventListener('click', () => { state.compactDensity = !state.compactDensity; storage.set('cp_compact', String(state.compactDensity)); applyTheme(); });
+    els.perPlaylistRuleChk.addEventListener('change', e => { state.perPlaylistRulesEnabled = e.target.checked; storage.set('cp_per_pl_rules', String(state.perPlaylistRulesEnabled)); });
+    els.trueShuffleChk.addEventListener('change', e => { state.trueShuffleEnabled = e.target.checked; storage.set('cp_true_shuffle', String(state.trueShuffleEnabled)); renderLoopUI(); });
+
+    // Export, Sleep, Connect, Devices Modals
     els.exportLibraryBtn.addEventListener('click', () => openExportModal(state.libraryView === 'tracks' && state.activeTab === 'library' ? state.activePlaylistId : null));
     els.playlistExportBtn.addEventListener('click', () => openExportModal(state.activePlaylistId));
     els.closeExportModal.addEventListener('click', () => els.exportModal.classList.add('hidden'));
     els.exportModal.addEventListener('click', e => { if (e.target === els.exportModal) els.exportModal.classList.add('hidden'); });
-
     els.exportCsvBtn.addEventListener('click', async () => {
       const rows = await gatherExportRows();
-      const header = 'Playlist,Track,Artist,Album,Duration,Spotify URI,Added At';
       const lines = rows.map(r => [r.playlist, r.title, r.artist, r.album, r.duration, r.uri, r.addedAt].map(csvCell).join(','));
-      triggerDownload('cleanplay-songs.csv', [header, ...lines].join('\n'), 'text/csv;charset=utf-8');
-      els.exportModal.classList.add('hidden');
-      showToast(`Exported ${rows.length} songs to CSV`);
+      triggerDownload('cleanplay-songs.csv', ['Playlist,Track,Artist,Album,Duration,Spotify URI,Added At', ...lines].join('\n'), 'text/csv;charset=utf-8');
+      els.exportModal.classList.add('hidden'); showToast(`Exported ${rows.length} songs to CSV`);
     });
     els.copyListBtn.addEventListener('click', async () => {
       const rows = await gatherExportRows();
-      const text = rows.map(r => `${r.artist} - ${r.title}`).join('\n');
-      copyTextSafe(text, `Copied ${rows.length} songs to clipboard`);
+      copyTextSafe(rows.map(r => `${r.artist} - ${r.title}`).join('\n'), `Copied ${rows.length} songs`);
       els.exportModal.classList.add('hidden');
     });
     els.exportTxtBtn.addEventListener('click', async () => {
       const rows = await gatherExportRows();
-      const text = rows.map(r => `${r.artist} - ${r.title}`).join('\n');
-      triggerDownload('cleanplay-songs.txt', text, 'text/plain;charset=utf-8');
-      els.exportModal.classList.add('hidden');
-      showToast(`Downloaded ${rows.length} songs (.txt)`);
+      triggerDownload('cleanplay-songs.txt', rows.map(r => `${r.artist} - ${r.title}`).join('\n'), 'text/plain;charset=utf-8');
+      els.exportModal.classList.add('hidden'); showToast(`Downloaded ${rows.length} songs (.txt)`);
     });
     els.exportJsonBtn.addEventListener('click', async () => {
       const rows = await gatherExportRows();
       triggerDownload('cleanplay-backup.json', JSON.stringify(rows, null, 2), 'application/json;charset=utf-8');
-      els.exportModal.classList.add('hidden');
-      showToast(`Downloaded ${rows.length} songs (.json)`);
+      els.exportModal.classList.add('hidden'); showToast(`Downloaded ${rows.length} songs (.json)`);
     });
 
-    // Good Lock Customization Drawer Wiring
-    els.themeBtn.addEventListener('click', () => { applyTheme(); els.themeModal.classList.remove('hidden'); });
-    els.closeThemeModal.addEventListener('click', () => els.themeModal.classList.add('hidden'));
-    els.themeModal.addEventListener('click', e => { if (e.target === els.themeModal) els.themeModal.classList.add('hidden'); });
-    els.accentSwatches.addEventListener('click', e => {
-      const b = e.target.closest('[data-accent]');
-      if (!b) return;
-      state.accentId = b.getAttribute('data-accent');
-      storage.set('cp_accent', state.accentId);
-      applyTheme();
-    });
-    els.oledToggleBtn.addEventListener('click', () => {
-      state.oledBlack = !state.oledBlack; storage.set('cp_oled', String(state.oledBlack)); applyTheme();
-    });
-    els.densityToggleBtn.addEventListener('click', () => {
-      state.compactDensity = !state.compactDensity; storage.set('cp_compact', String(state.compactDensity)); applyTheme();
-    });
-    els.perPlaylistRuleChk.addEventListener('change', e => {
-      state.perPlaylistRulesEnabled = e.target.checked; storage.set('cp_per_pl_rules', String(state.perPlaylistRulesEnabled));
-    });
-    els.trueShuffleChk.addEventListener('change', e => {
-      state.trueShuffleEnabled = e.target.checked; storage.set('cp_true_shuffle', String(state.trueShuffleEnabled)); renderLoopUI();
-    });
-
-    // Sleep Timer Modal
     els.sleepBtn.addEventListener('click', () => els.sleepModal.classList.remove('hidden'));
     els.sleepBadgeBtn.addEventListener('click', () => els.sleepModal.classList.remove('hidden'));
     els.closeSleepModal.addEventListener('click', () => els.sleepModal.classList.add('hidden'));
     els.sleepModal.addEventListener('click', e => { if (e.target === els.sleepModal) els.sleepModal.classList.add('hidden'); });
-    els.sleepOptions.addEventListener('click', e => {
-      const b = e.target.closest('[data-sleep]');
-      if (!b) return;
-      setSleepTimer(b.getAttribute('data-sleep'));
-      els.sleepModal.classList.add('hidden');
-    });
+    els.sleepOptions.addEventListener('click', e => { const b = e.target.closest('[data-sleep]'); if (b) { setSleepTimer(b.getAttribute('data-sleep')); els.sleepModal.classList.add('hidden'); } });
 
-    // Connect & Device Modals
     els.connectBtn.addEventListener('click', () => {
-      els.redirectUriField.value = getCleanRedirectUri();
-      els.clientIdInput.value = state.clientId;
-      els.envWarning.classList.toggle('hidden', isValidOAuthHost());
-      els.connectModal.classList.remove('hidden');
+      els.redirectUriField.value = getCleanRedirectUri(); els.clientIdInput.value = state.clientId;
+      els.envWarning.classList.toggle('hidden', isValidOAuthHost()); els.connectModal.classList.remove('hidden');
     });
     els.closeConnectModal.addEventListener('click', () => els.connectModal.classList.add('hidden'));
     els.connectModal.addEventListener('click', e => { if (e.target === els.connectModal) els.connectModal.classList.add('hidden'); });
@@ -2236,6 +2297,7 @@
       ['cp_access_token', 'cp_token_expires', 'cp_refresh_token', 'cp_user_id', 'cp_user_name'].forEach(k => storage.remove(k));
       state.accessToken = ''; state.mode = 'demo'; state.playlists = DEMO_PLAYLISTS;
       if (state.livePollTimer) clearInterval(state.livePollTimer);
+      if (state.liveSecondTicker) clearInterval(state.liveSecondTicker);
       els.connectBtnText.textContent = 'Connect'; els.disconnectBtn.classList.add('hidden');
       els.audioBanner.classList.add('hidden'); els.connectModal.classList.add('hidden');
       state.libraryView = 'playlists'; renderAll(); showToast('Logged out');
@@ -2248,34 +2310,21 @@
     els.deviceModal.addEventListener('click', e => { if (e.target === els.deviceModal) els.deviceModal.classList.add('hidden'); });
     els.refreshDevicesBtn.addEventListener('click', () => { refreshDevices(); showToast('Refreshed outputs'); });
     els.deviceList.addEventListener('click', async e => {
-      const btn = e.target.closest('[data-select-device]');
-      if (!btn) return;
-      const id = btn.getAttribute('data-select-device');
-      const isBrowser = btn.getAttribute('data-is-browser') === '1';
-      state.selectedDeviceId = id;
-      state.userChoseExternalDevice = !isBrowser;
+      const btn = e.target.closest('[data-select-device]'); if (!btn) return;
+      const id = btn.getAttribute('data-select-device'); const isBrowser = btn.getAttribute('data-is-browser') === '1';
+      state.selectedDeviceId = id; state.userChoseExternalDevice = !isBrowser;
       if (isBrowser) await unlockPhoneAudio();
-      if (state.mode === 'live') {
-        await spotifyFetch('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [id], play: state.isPlaying }) }).catch(() => {});
-      }
-      updateDeviceLabels();
-      els.deviceModal.classList.add('hidden');
-      showToast(`Audio output: ${els.deviceLabel.textContent}`);
+      if (state.mode === 'live') await spotifyFetch('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [id], play: state.isPlaying }) }).catch(() => {});
+      updateDeviceLabels(); els.deviceModal.classList.add('hidden'); showToast(`Audio output: ${els.deviceLabel.textContent}`);
     });
 
     document.addEventListener('visibilitychange', () => { if (!document.hidden && state.mode === 'live') syncLivePlayerState(); });
 
-    // =========================================================================
-    // Bootstrap
-    // =========================================================================
     (async function init() {
       applyTheme();
       const justAuthed = await handleOAuthCallback();
-      if (justAuthed || (state.accessToken && isValidOAuthHost())) {
-        await initLiveMode();
-      } else {
-        renderAll();
-      }
+      if (justAuthed || (state.accessToken && isValidOAuthHost())) await initLiveMode();
+      else renderAll();
     })();
   </script>
 </body>
