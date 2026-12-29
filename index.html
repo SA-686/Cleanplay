@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#090b0f" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>CleanPlay v4.1 — Modern Minimal Spotify Player</title>
+  <title>CleanPlay v4.2 — Modern Minimal Spotify Player</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -131,6 +131,25 @@
     }
     #sheetArt {
       will-change: transform, opacity;
+    }
+
+    /* Reactive tactile press feedback (shrink on press, return on release) */
+    button, [role="button"], .playlist-card, .track-row {
+      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease, opacity 0.15s ease, border-color 0.15s ease;
+      -webkit-user-select: none;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    button:active:not(:disabled), [role="button"]:active, .playlist-card:active, .track-row:active,
+    button.is-pressed:not(:disabled), [role="button"].is-pressed, .playlist-card.is-pressed, .track-row.is-pressed {
+      transform: scale(0.94) !important;
+    }
+    button.rounded-full:active:not(:disabled), button.rounded-full.is-pressed:not(:disabled) {
+      transform: scale(0.88) !important;
+    }
+    #clearFilterBtn:active, #clearFilterBtn.is-pressed,
+    #clearCatalogBtn:active, #clearCatalogBtn.is-pressed {
+      transform: translateY(-50%) scale(0.88) !important;
     }
   </style>
 </head>
@@ -314,6 +333,13 @@
         <button id="runSearchBtn" type="button" class="h-11 px-4 rounded-xl accent-bg text-zinc-950 text-xs font-bold shrink-0 active:scale-95 transition">Search</button>
       </div>
       <div id="searchStatus" class="text-xs text-zinc-400 mb-3 px-0.5">Search for songs to play, queue next, or add directly to any of your playlists.</div>
+      <div id="searchHistoryWrap" class="hidden mb-4">
+        <div class="flex items-center justify-between mb-2 px-0.5">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Recent Searches</p>
+          <button id="clearSearchHistoryBtn" type="button" class="text-[11px] font-medium text-zinc-400 hover:text-zinc-200 px-2 py-0.5 rounded-lg hover:bg-white/[0.06]">Clear all</button>
+        </div>
+        <div id="searchHistoryList" class="space-y-1.5"></div>
+      </div>
       <div id="searchResults" class="space-y-1.5"></div>
     </div>
   </main>
@@ -777,6 +803,7 @@
       tracksByPlaylist: {},
       likedTrackIds: new Set(['t1', 't5']),
       searchResults: [],
+      searchHistory: storage.getJson('cp_search_history', []),
       pendingAddTrack: null,
 
       devices: [{ id: 'demo-phone', name: 'This Phone (Browser Audio)', type: 'Smartphone', is_active: true, supports_volume: true }],
@@ -827,8 +854,9 @@
       artistTracksList: $('artistTracksList'), artistAlbumsGrid: $('artistAlbumsGrid'),
       albumView: $('albumView'), albumHeroArt: $('albumHeroArt'), albumHeroTitle: $('albumHeroTitle'), albumArtistLink: $('albumArtistLink'),
       playAlbumBtn: $('playAlbumBtn'), albumTracksList: $('albumTracksList'),
+      mainScroll: $('mainScroll'),
       catalogSearchInput: $('catalogSearchInput'), clearCatalogBtn: $('clearCatalogBtn'), runSearchBtn: $('runSearchBtn'),
-      searchStatus: $('searchStatus'), searchResults: $('searchResults'),
+      searchStatus: $('searchStatus'), searchHistoryWrap: $('searchHistoryWrap'), searchHistoryList: $('searchHistoryList'), clearSearchHistoryBtn: $('clearSearchHistoryBtn'), searchResults: $('searchResults'),
       miniProgressBar: $('miniProgressBar'), expandPlayerBtn: $('expandPlayerBtn'),
       miniArt: $('miniArt'), miniTitle: $('miniTitle'), miniArtist: $('miniArtist'),
       miniLoopBtn: $('miniLoopBtn'), miniPlayBtn: $('miniPlayBtn'), miniNextBtn: $('miniNextBtn'),
@@ -1667,12 +1695,60 @@
       return q ? s.filter(t => t.name.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q) || (t.album || '').toLowerCase().includes(q)) : s;
     }
 
+    function addSearchHistory(query) {
+      const clean = (query || '').trim();
+      if (!clean) return;
+      state.searchHistory = [clean, ...state.searchHistory.filter(item => item.toLowerCase() !== clean.toLowerCase())].slice(0, 20);
+      storage.setJson('cp_search_history', state.searchHistory);
+    }
+
+    function removeSearchHistory(idx) {
+      state.searchHistory.splice(idx, 1);
+      storage.setJson('cp_search_history', state.searchHistory);
+      renderSearchHistory();
+    }
+
+    function clearAllSearchHistory() {
+      state.searchHistory = [];
+      storage.setJson('cp_search_history', []);
+      renderSearchHistory();
+      showToast('Search history cleared');
+    }
+
+    function resetSearchHome() {
+      els.catalogSearchInput.value = '';
+      els.clearCatalogBtn.classList.add('hidden');
+      state.searchResults = [];
+      searchOffset = 0;
+      searchLastQuery = '';
+      els.searchStatus.textContent = 'Search for songs to play, queue next, or add directly to any of your playlists.';
+      renderSearchResults();
+    }
+
+    function renderSearchHistory() {
+      const show = !state.searchResults.length && state.searchHistory.length > 0;
+      els.searchHistoryWrap.classList.toggle('hidden', !show);
+      if (!show) { els.searchHistoryList.innerHTML = ''; return; }
+      els.searchHistoryList.innerHTML = state.searchHistory.map((q, idx) => `
+        <div class="glass-card rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+          <button type="button" data-history-query="${escapeHtml(q)}" class="flex items-center gap-2.5 min-w-0 flex-1 text-left">
+            <i data-lucide="history" class="w-4 h-4 text-zinc-400 shrink-0"></i>
+            <span class="text-sm text-zinc-200 truncate">${escapeHtml(q)}</span>
+          </button>
+          <button type="button" data-history-remove="${idx}" class="w-7 h-7 rounded-full text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.08] flex items-center justify-center shrink-0" aria-label="Remove from history">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      `).join('');
+      lucide.createIcons();
+    }
+
     let searchOffset = 0;
     let searchLastQuery = '';
     async function runCatalogSearch(append = false) {
       const q = els.catalogSearchInput.value.trim();
-      if (!q) { state.searchResults = []; renderSearchResults(); return; }
-      if (!append || q !== searchLastQuery) { searchOffset = 0; searchLastQuery = q; }
+      if (!q) { resetSearchHome(); return; }
+      if (!append || q !== searchLastQuery) { searchOffset = 0; searchLastQuery = q; addSearchHistory(q); }
       if (state.mode === 'demo') {
         const seen = new Set(); const hits = [];
         Object.values(state.tracksByPlaylist).flat().forEach(t => {
@@ -1716,7 +1792,25 @@
     // =========================================================================
     // Rendering
     // =========================================================================
-    function switchTab(tab) { state.activeTab = tab; storage.set('cp_tab', tab); renderAll(); }
+    function switchTab(tab, resetHome = false) {
+      state.activeTab = tab;
+      storage.set('cp_tab', tab);
+      if (resetHome) {
+        closeFullSheet();
+        if (tab === 'library') {
+          state.libraryView = 'playlists';
+          state.highlightedTrackId = null;
+          state.filterQuery = '';
+          els.filterInput.value = '';
+          els.clearFilterBtn.classList.add('hidden');
+          storage.set('cp_view', 'playlists');
+        } else if (tab === 'search') {
+          resetSearchHome();
+        }
+        if (els.mainScroll) els.mainScroll.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      renderAll();
+    }
 
     function openPlaylist(pid, highlightTrackId = null) {
       state.activeTab = 'library'; state.libraryView = 'tracks'; state.activePlaylistId = pid;
@@ -1918,7 +2012,8 @@
     }
 
     function renderSearchResults(hasMore = false) {
-      if (!state.searchResults.length) { els.searchResults.innerHTML = ''; return; }
+      if (!state.searchResults.length) { els.searchResults.innerHTML = ''; renderSearchHistory(); return; }
+      els.searchHistoryWrap.classList.add('hidden');
       const cards = state.searchResults.map((t, idx) => `
         <div class="glass-card rounded-2xl p-2 flex items-center justify-between gap-2">
           <div class="flex items-center gap-3 min-w-0 flex-1">
@@ -2146,8 +2241,8 @@
     // =========================================================================
     // Event Wiring
     // =========================================================================
-    els.navSearchBtn.addEventListener('click', () => { switchTab('search'); els.catalogSearchInput.focus(); });
-    els.navLibraryBtn.addEventListener('click', () => switchTab('library'));
+    els.navSearchBtn.addEventListener('click', () => switchTab('search', true));
+    els.navLibraryBtn.addEventListener('click', () => switchTab('library', true));
     els.backBtn.addEventListener('click', () => {
       state.libraryView = 'playlists'; state.highlightedTrackId = null;
       state.filterQuery = ''; els.filterInput.value = ''; storage.set('cp_view', 'playlists'); renderAll();
@@ -2212,8 +2307,39 @@
     // Search Tab Clicks (Play, Add to Playlist, Queue, Open Artist)
     els.runSearchBtn.addEventListener('click', () => runCatalogSearch(false));
     els.catalogSearchInput.addEventListener('keydown', e => { if (e.key === 'Enter') runCatalogSearch(false); });
-    els.catalogSearchInput.addEventListener('input', e => els.clearCatalogBtn.classList.toggle('hidden', !e.target.value));
-    els.clearCatalogBtn.addEventListener('click', () => { els.catalogSearchInput.value = ''; els.clearCatalogBtn.classList.add('hidden'); state.searchResults = []; els.searchResults.innerHTML = ''; });
+    els.catalogSearchInput.addEventListener('input', e => {
+      const val = e.target.value;
+      els.clearCatalogBtn.classList.toggle('hidden', !val);
+      if (!val.trim() && state.searchResults.length) resetSearchHome();
+    });
+    els.clearCatalogBtn.addEventListener('click', () => { resetSearchHome(); els.catalogSearchInput.focus(); });
+    els.clearSearchHistoryBtn.addEventListener('click', clearAllSearchHistory);
+    els.searchHistoryList.addEventListener('click', e => {
+      const rem = e.target.closest('[data-history-remove]');
+      if (rem) { removeSearchHistory(Number(rem.getAttribute('data-history-remove'))); return; }
+      const item = e.target.closest('[data-history-query]');
+      if (item) {
+        const q = item.getAttribute('data-history-query');
+        els.catalogSearchInput.value = q;
+        els.clearCatalogBtn.classList.remove('hidden');
+        runCatalogSearch(false);
+      }
+    });
+
+    // Reliable mobile + desktop press-shrink feedback
+    let activePressedEl = null;
+    const clearPressed = () => { if (activePressedEl) { activePressedEl.classList.remove('is-pressed'); activePressedEl = null; } };
+    document.addEventListener('pointerdown', e => {
+      const target = e.target.closest('button, [role="button"], .playlist-card, .track-row');
+      if (target && !target.disabled) {
+        clearPressed();
+        activePressedEl = target;
+        target.classList.add('is-pressed');
+      }
+    }, { passive: true });
+    document.addEventListener('pointerup', clearPressed, { passive: true });
+    document.addEventListener('pointercancel', clearPressed, { passive: true });
+    document.addEventListener('scroll', clearPressed, { passive: true, capture: true });
     els.searchResults.addEventListener('click', e => {
       if (e.target.closest('[data-search-more]')) { runCatalogSearch(true); return; }
       const artBtn = e.target.closest('[data-open-artist-name]'); if (artBtn) { openArtistView(artBtn.getAttribute('data-open-artist-id'), artBtn.getAttribute('data-open-artist-name')); return; }
