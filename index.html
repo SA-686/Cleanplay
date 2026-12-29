@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#090b0f" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>CleanPlay v3 — Good Lock-Style Minimal Spotify Player</title>
+  <title>CleanPlay v3.2 — Good Lock-Style Minimal Spotify Player</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -21,12 +21,17 @@
       --accent-rgb: 16, 185, 129;
       --accent-text: #6ee7b7;
     }
+    html, body {
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       background-color: var(--bg-main);
       color: #f4f4f5;
       -webkit-tap-highlight-color: transparent;
-      overscroll-behavior-y: none;
     }
     .glass {
       background: var(--bg-glass);
@@ -102,7 +107,7 @@
     }
   </style>
 </head>
-<body class="min-h-screen flex flex-col text-zinc-100">
+<body class="h-[100dvh] overflow-hidden flex flex-col text-zinc-100">
 
   <!-- Ambient Top Glow -->
   <div id="ambientGlow" class="pointer-events-none fixed inset-x-0 top-0 h-72 opacity-30 transition-all duration-700" style="background: radial-gradient(ellipse at 50% -10%, rgba(var(--accent-rgb), 0.38), transparent 70%);"></div>
@@ -164,7 +169,7 @@
   </div>
 
   <!-- Main Content Area (Only 2 Tabs: Library & Search) -->
-  <main class="relative z-10 flex-1 max-w-2xl w-full mx-auto px-4 pt-3.5 pb-48">
+  <main class="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain max-w-2xl w-full mx-auto px-4 pt-3.5 pb-6">
 
     <!-- Phone Audio Unlock Banner -->
     <div id="audioBanner" class="hidden mb-3.5 p-3.5 rounded-2xl border flex items-center justify-between gap-3 accent-soft">
@@ -253,8 +258,8 @@
     </div>
   </main>
 
-  <!-- Floating Mini-Player + Bottom Thumb-Zone 2-Tab Navigation -->
-  <div class="fixed bottom-0 inset-x-0 z-40">
+  <!-- Fixed App-Shell Mini-Player + Bottom Thumb-Zone 2-Tab Navigation -->
+  <div class="relative z-40 shrink-0 border-t border-white/[0.06]" style="background-color: var(--bg-main);">
     <div class="max-w-2xl mx-auto px-3 pb-2">
       <!-- Mini Player Card -->
       <div class="glass rounded-2xl border border-white/[0.1] shadow-2xl shadow-black/70 overflow-hidden mb-2">
@@ -300,10 +305,10 @@
   </div>
 
   <!-- Full-Screen Now Playing Sheet (Swipe Left/Right to Skip, Swipe Down to Close) -->
-  <div id="fullPlayerSheet" class="sheet-closed fixed inset-0 z-50 flex flex-col" style="background-color: var(--bg-main);">
+  <div id="fullPlayerSheet" class="sheet-closed fixed inset-0 h-[100dvh] overflow-hidden touch-none z-50 flex flex-col" style="background-color: var(--bg-main);">
     <div id="sheetGlow" class="pointer-events-none absolute inset-x-0 top-0 h-96 opacity-40" style="background: radial-gradient(circle at 50% 15%, rgba(var(--accent-rgb), 0.4), transparent 72%);"></div>
 
-    <div class="relative z-10 max-w-md w-full mx-auto flex-1 flex flex-col justify-between px-6 pt-4 pb-6 overflow-y-auto">
+    <div class="relative z-10 max-w-md w-full mx-auto flex-1 flex flex-col justify-between px-6 pt-4 pb-6 overflow-hidden">
       <!-- Top Bar -->
       <div class="flex items-center justify-between">
         <button id="collapsePlayerBtn" type="button" class="w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-zinc-300 hover:bg-white/10 active:scale-95 transition" aria-label="Close player">
@@ -1142,8 +1147,11 @@
       });
       if (res.status === 204) return null;
       const text = await res.text();
-      const json = text ? JSON.parse(text) : null;
-      if (!res.ok) { const err = new Error(json?.error?.message || `HTTP ${res.status}`); err.status = res.status; throw err; }
+      let json = null;
+      if (text) {
+        try { json = JSON.parse(text); } catch { json = null; }
+      }
+      if (!res.ok) { const err = new Error(json?.error?.message || text || `HTTP ${res.status}`); err.status = res.status; throw err; }
       return json;
     }
 
@@ -1194,6 +1202,11 @@
           els.audioBannerTitle.textContent = 'Browser Audio Blocked (DRM)';
           els.audioBannerSub.textContent = `${message}. Enable Protected Content in Chrome settings or pick another device in Audio Output.`;
         });
+        player.addListener('authentication_error', ({ message }) => {
+          els.audioBanner.classList.remove('hidden');
+          els.audioBannerTitle.textContent = 'Audio Sign-In Needed';
+          els.audioBannerSub.textContent = `${message}. Tap Connect → Sign in with Spotify to refresh audio permission.`;
+        });
         player.addListener('account_error', () => showToast('Spotify Premium is required for browser playback'));
         player.addListener('playback_error', ({ message }) => showToast(`Playback issue: ${message}`));
         player.addListener('player_state_changed', s => {
@@ -1231,7 +1244,19 @@
       const script = document.createElement('script');
       script.src = 'https://sdk.scdn.co/spotify-player.js';
       script.async = true;
+      script.onerror = () => {
+        els.audioBanner.classList.remove('hidden');
+        els.audioBannerTitle.textContent = 'Browser Audio Blocked (Brave Shields / Adblock)';
+        els.audioBannerSub.textContent = 'Tap the Lion Shield icon at the top right and turn Shields OFF for this site, then refresh. Also allow Protected Content / Widevine DRM in Brave Settings.';
+      };
       document.body.appendChild(script);
+      setTimeout(() => {
+        if (state.mode === 'live' && !state.sdkReady) {
+          els.audioBanner.classList.remove('hidden');
+          els.audioBannerTitle.textContent = 'Phone Browser Audio Not Active Yet';
+          els.audioBannerSub.textContent = 'In Brave: turn Shields OFF (top-right lion icon) and enable Widevine DRM in Settings → Media. Or open the Spotify app once on your phone and pick it in Audio Output.';
+        }
+      }, 5000);
     }
 
     async function unlockPhoneAudio() {
@@ -1611,9 +1636,17 @@
       } catch {}
     }
 
+    let liveSecondTicker = null;
     function startLivePolling() {
       if (state.livePollTimer) clearInterval(state.livePollTimer);
+      if (liveSecondTicker) clearInterval(liveSecondTicker);
       state.livePollTimer = setInterval(syncLivePlayerState, 3500);
+      liveSecondTicker = setInterval(() => {
+        if (state.mode === 'live' && state.isPlaying && state.durationMs > 0) {
+          state.positionMs = Math.min(state.durationMs, state.positionMs + 1000);
+          renderProgressOnly();
+        }
+      }, 1000);
     }
 
     async function syncLivePlayerState() {
@@ -1865,9 +1898,11 @@
       els.sheetLoopLabel.textContent = `Loop Lock: ${loopLabel(m)}`;
       els.shuffleBadge.textContent = state.shuffleOn ? (state.trueShuffleEnabled ? 'True Shuffle' : 'Shuffle: On') : 'Shuffle: Off';
 
-      const iconName = m === 'track' ? 'repeat-1' : 'repeat';
-      els.loopIcon.setAttribute('data-lucide', iconName);
-      els.miniLoopIcon.setAttribute('data-lucide', iconName);
+      const loopSvg = m === 'track'
+        ? '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/></svg>'
+        : '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
+      els.loopBtn.innerHTML = loopSvg;
+      els.miniLoopBtn.innerHTML = loopSvg;
 
       if (m === 'off') {
         els.loopStripBtn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold bg-white/[0.04] text-zinc-400 border border-white/[0.08] shrink-0 active:scale-95 transition';
@@ -1916,11 +1951,16 @@
         els.heartIcon.classList.toggle('fill-current', liked);
       }
 
-      const playIcon = state.isPlaying ? 'pause' : 'play';
-      els.miniPlayIcon.setAttribute('data-lucide', playIcon);
-      els.miniPlayIcon.classList.toggle('ml-0.5', !state.isPlaying);
-      els.playPauseIcon.setAttribute('data-lucide', playIcon);
-      els.playPauseIcon.classList.toggle('ml-0.5', !state.isPlaying);
+      const miniSvg = state.isPlaying
+        ? '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4.5" height="16" rx="1.2"/><rect x="13.5" y="4" width="4.5" height="16" rx="1.2"/></svg>'
+        : '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" class="ml-0.5"><polygon points="6,4 20,12 6,20"/></svg>';
+      const bigSvg = state.isPlaying
+        ? '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4.5" height="16" rx="1.2"/><rect x="13.5" y="4" width="4.5" height="16" rx="1.2"/></svg>'
+        : '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="currentColor" class="ml-0.5"><polygon points="6,4 20,12 6,20"/></svg>';
+      els.miniPlayBtn.innerHTML = miniSvg;
+      els.playPauseBtn.innerHTML = bigSvg;
+      els.miniPlayBtn.setAttribute('aria-label', state.isPlaying ? 'Pause' : 'Play');
+      els.playPauseBtn.setAttribute('aria-label', state.isPlaying ? 'Pause' : 'Play');
       els.volumeBar.value = String(state.volumePct);
       els.volumeLabel.textContent = `${state.volumePct}%`;
       renderProgressOnly();
