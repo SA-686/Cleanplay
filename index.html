@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#090b0f" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>CleanPlay v4 — Modern Minimal Spotify Player</title>
+  <title>CleanPlay v4.1 — Modern Minimal Spotify Player</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -1200,14 +1200,14 @@
         let collected = [];
         if (playlistId === '__liked__') {
           let nextPath = '/me/tracks?limit=50';
-          while (nextPath && collected.length < 500) {
+          while (nextPath && collected.length < 1000) {
             const data = await spotifyFetch(nextPath);
             (data.items || []).forEach(e => { if (e.track?.uri) { state.likedTrackIds.add(e.track.id); collected.push(mapSpotifyTrack(e.track, e.added_at)); } });
             nextPath = data.next ? data.next.replace('https://api.spotify.com/v1', '') : null;
           }
         } else {
           let nextPath = `/playlists/${playlistId}/items?limit=100`;
-          while (nextPath && collected.length < 500) {
+          while (nextPath && collected.length < 1000) {
             const data = await spotifyFetch(nextPath);
             (data.items || []).forEach(e => { const t = e.item || e.track; if (t?.uri) collected.push(mapSpotifyTrack(t, e.added_at)); });
             nextPath = data.next ? data.next.replace('https://api.spotify.com/v1', '') : null;
@@ -1250,15 +1250,18 @@
             state.viewingArtist.image = info.images?.[0]?.url || '';
             state.viewingArtist.followers = info.genres?.slice(0, 3).join(' · ') || 'Artist';
           }
-          const albs = await spotifyFetch(`/artists/${artistId}/albums?include_groups=album,single&limit=12`).catch(() => null);
+          const albs = await spotifyFetch(`/artists/${artistId}/albums?include_groups=album,single&limit=10`).catch(() => null);
           state.viewingArtist.albums = (albs?.items || []).map(a => ({
             id: a.id, name: a.name, artist: (a.artists || []).map(x => x.name).join(', '),
             artistId: a.artists?.[0]?.id || artistId, image: a.images?.[0]?.url || '', releaseDate: (a.release_date || '').slice(0, 4)
           }));
         }
-        const searchName = state.viewingArtist.name;
-        const found = await spotifyFetch(`/search?q=${encodeURIComponent(`artist:"${searchName}"`)}&type=track&limit=12`).catch(() => null);
-        state.viewingArtist.tracks = (found?.tracks?.items || []).map(t => mapSpotifyTrack(t));
+        const primaryArtist = (state.viewingArtist.name || '').split(',')[0].trim();
+        let found = await spotifyFetch(`/search?q=${encodeURIComponent(primaryArtist)}&type=track&limit=10`).catch(() => null);
+        let tracks = (found?.tracks?.items || []).map(t => mapSpotifyTrack(t));
+        // Prefer tracks actually by this artist; fallback to all search hits if needed
+        const exact = tracks.filter(t => t.artistId === artistId || t.artist.toLowerCase().includes(primaryArtist.toLowerCase()));
+        state.viewingArtist.tracks = exact.length ? exact : tracks;
         renderArtistView();
       } catch (err) { showToast(`Artist error: ${err.message}`); }
     }
@@ -1338,39 +1341,60 @@
       showToast(`Added "${track.name}" to ${pl ? pl.name : 'playlist'}`);
     }
 
-    // Find & Highlight Current Song in Other Playlists
+    // Find & Highlight Current Song in Other Playlists (Streams matches live + rate-limit safe)
+    let findScanSeq = 0;
     async function openFindInPlaylists() {
       const t = state.currentTrack;
       if (!t) return;
-      els.inPlSongLabel.textContent = `Checking playlists for "${t.name}"…`;
+      const mySeq = ++findScanSeq;
+      const norm = v => String(v || '').toLowerCase().trim();
+      const targetName = norm(t.name);
+      const targetPrimaryArtist = norm((t.artist || '').split(',')[0]);
+
+      els.inPlSongLabel.textContent = `Scanning 0 / ${state.playlists.length} playlists for "${t.name}"…`;
       els.inPlList.innerHTML = '<p class="text-xs text-zinc-400 py-4 text-center">Scanning your playlists…</p>';
       els.inPlaylistsModal.classList.remove('hidden');
 
       const matches = [];
-      for (const pl of state.playlists) {
+      const renderMatches = (done) => {
+        if (mySeq !== findScanSeq) return;
+        if (done) els.inPlSongLabel.textContent = `"${t.name}" found in ${matches.length} playlist(s)`;
+        if (!matches.length) {
+          if (done) els.inPlList.innerHTML = '<p class="text-xs text-zinc-400 py-4 text-center">Not found in any of your playlists.</p>';
+          return;
+        }
+        els.inPlList.innerHTML = matches.map(m => `
+          <button type="button" data-jump-pl="${m.pl.id}" data-jump-track="${escapeHtml(m.trackId)}" class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-left transition">
+            <div class="min-w-0">
+              <p class="text-xs font-semibold text-zinc-100 truncate">${escapeHtml(m.pl.name)}</p>
+              <p class="text-[11px] text-zinc-400">Tap to open & highlight song</p>
+            </div>
+            <i data-lucide="arrow-right" class="w-4 h-4 accent-text shrink-0"></i>
+          </button>
+        `).join('');
+        lucide.createIcons();
+      };
+
+      for (let i = 0; i < state.playlists.length; i++) {
+        if (mySeq !== findScanSeq) return;
+        const pl = state.playlists[i];
+        els.inPlSongLabel.textContent = `Scanning ${i + 1} / ${state.playlists.length}: ${pl.name}…`;
         if (state.mode === 'live' && !state.tracksByPlaylist[pl.id]) {
           await loadLivePlaylistTracks(pl.id, true);
+          await new Promise(r => setTimeout(r, 120));
         }
         const list = state.tracksByPlaylist[pl.id] || [];
-        const hit = list.find(x => x.id === t.id || (x.name.toLowerCase() === t.name.toLowerCase() && x.artist.toLowerCase() === t.artist.toLowerCase()));
-        if (hit) matches.push({ pl, trackId: hit.id });
+        const hit = list.find(x =>
+          (t.id && x.id === t.id) ||
+          (t.uri && x.uri === t.uri) ||
+          (norm(x.name) === targetName && (!targetPrimaryArtist || norm(x.artist).includes(targetPrimaryArtist)))
+        );
+        if (hit) {
+          matches.push({ pl, trackId: hit.id });
+          renderMatches(false);
+        }
       }
-
-      els.inPlSongLabel.textContent = `"${t.name}" appears in ${matches.length} playlist(s)`;
-      if (!matches.length) {
-        els.inPlList.innerHTML = '<p class="text-xs text-zinc-400 py-4 text-center">This song was not found in your playlists yet.</p>';
-        return;
-      }
-      els.inPlList.innerHTML = matches.map(m => `
-        <button type="button" data-jump-pl="${m.pl.id}" data-jump-track="${m.trackId}" class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-left transition">
-          <div class="min-w-0">
-            <p class="text-xs font-semibold text-zinc-100 truncate">${escapeHtml(m.pl.name)}</p>
-            <p class="text-[11px] text-zinc-400">Tap to open & highlight song</p>
-          </div>
-          <i data-lucide="arrow-right" class="w-4 h-4 accent-text shrink-0"></i>
-        </button>
-      `).join('');
-      lucide.createIcons();
+      renderMatches(true);
     }
 
     // =========================================================================
@@ -1643,9 +1667,12 @@
       return q ? s.filter(t => t.name.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q) || (t.album || '').toLowerCase().includes(q)) : s;
     }
 
-    async function runCatalogSearch() {
+    let searchOffset = 0;
+    let searchLastQuery = '';
+    async function runCatalogSearch(append = false) {
       const q = els.catalogSearchInput.value.trim();
       if (!q) { state.searchResults = []; renderSearchResults(); return; }
+      if (!append || q !== searchLastQuery) { searchOffset = 0; searchLastQuery = q; }
       if (state.mode === 'demo') {
         const seen = new Set(); const hits = [];
         Object.values(state.tracksByPlaylist).flat().forEach(t => {
@@ -1653,12 +1680,15 @@
         });
         state.searchResults = hits; els.searchStatus.textContent = `${hits.length} demo result(s) for "${q}"`; renderSearchResults(); return;
       }
-      els.searchStatus.textContent = `Searching Spotify for "${q}"…`;
+      els.searchStatus.textContent = append ? `Loading more for "${q}"…` : `Searching Spotify for "${q}"…`;
       try {
-        const data = await spotifyFetch(`/search?q=${encodeURIComponent(q)}&type=track&limit=25`);
-        state.searchResults = (data?.tracks?.items || []).map(t => mapSpotifyTrack(t));
+        // Spotify Feb 2026 Personal tier caps /search at limit=10 (anything >10 returns HTTP 400)
+        const data = await spotifyFetch(`/search?q=${encodeURIComponent(q)}&type=track&limit=10&offset=${searchOffset}`);
+        const batch = (data?.tracks?.items || []).map(t => mapSpotifyTrack(t));
+        state.searchResults = append ? state.searchResults.concat(batch) : batch;
+        searchOffset += batch.length;
         els.searchStatus.textContent = `${state.searchResults.length} songs found for "${q}"`;
-        renderSearchResults();
+        renderSearchResults(Boolean(data?.tracks?.next));
       } catch (err) { els.searchStatus.textContent = `Search failed: ${err.message}`; }
     }
 
@@ -1887,9 +1917,9 @@
       lucide.createIcons();
     }
 
-    function renderSearchResults() {
+    function renderSearchResults(hasMore = false) {
       if (!state.searchResults.length) { els.searchResults.innerHTML = ''; return; }
-      els.searchResults.innerHTML = state.searchResults.map((t, idx) => `
+      const cards = state.searchResults.map((t, idx) => `
         <div class="glass-card rounded-2xl p-2 flex items-center justify-between gap-2">
           <div class="flex items-center gap-3 min-w-0 flex-1">
             <button type="button" data-search-play="${idx}" class="shrink-0">
@@ -1905,6 +1935,8 @@
             <button type="button" data-search-queue="${idx}" class="w-9 h-9 rounded-full bg-white/[0.07] hover:bg-white/[0.14] flex items-center justify-center text-zinc-200 active:scale-90 transition" title="Add to Up Next" aria-label="Queue next"><i data-lucide="list-plus" class="w-4 h-4"></i></button>
           </div>
         </div>`).join('');
+      const moreBtn = hasMore ? '<button type="button" data-search-more="1" class="w-full h-10 mt-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-semibold text-zinc-200 transition">Load 10 More Results</button>' : '';
+      els.searchResults.innerHTML = cards + moreBtn;
       lucide.createIcons();
     }
 
@@ -2178,11 +2210,12 @@
     });
 
     // Search Tab Clicks (Play, Add to Playlist, Queue, Open Artist)
-    els.runSearchBtn.addEventListener('click', runCatalogSearch);
-    els.catalogSearchInput.addEventListener('keydown', e => { if (e.key === 'Enter') runCatalogSearch(); });
+    els.runSearchBtn.addEventListener('click', () => runCatalogSearch(false));
+    els.catalogSearchInput.addEventListener('keydown', e => { if (e.key === 'Enter') runCatalogSearch(false); });
     els.catalogSearchInput.addEventListener('input', e => els.clearCatalogBtn.classList.toggle('hidden', !e.target.value));
     els.clearCatalogBtn.addEventListener('click', () => { els.catalogSearchInput.value = ''; els.clearCatalogBtn.classList.add('hidden'); state.searchResults = []; els.searchResults.innerHTML = ''; });
     els.searchResults.addEventListener('click', e => {
+      if (e.target.closest('[data-search-more]')) { runCatalogSearch(true); return; }
       const artBtn = e.target.closest('[data-open-artist-name]'); if (artBtn) { openArtistView(artBtn.getAttribute('data-open-artist-id'), artBtn.getAttribute('data-open-artist-name')); return; }
       const addBtn = e.target.closest('[data-search-add]'); if (addBtn) { openAddToPlaylistModal(state.searchResults[Number(addBtn.getAttribute('data-search-add'))]); return; }
       const qBtn = e.target.closest('[data-search-queue]'); if (qBtn) { const t = state.searchResults[Number(qBtn.getAttribute('data-search-queue'))]; if (t) queueTrackNext(t); return; }
@@ -2206,7 +2239,27 @@
     els.playPauseBtn.addEventListener('click', togglePlayPause);
     els.miniNextBtn.addEventListener('click', () => skipTrack(1, false));
     els.nextBtn.addEventListener('click', () => skipTrack(1, false));
-    els.prevBtn.addEventListener('click', () => skipTrack(-1, false));
+    let lastPrevTapAt = 0;
+    async function handlePrevButtonPress() {
+      const now = Date.now();
+      if (now - lastPrevTapAt <= 2500) {
+        lastPrevTapAt = 0;
+        await skipTrack(-1, !state.isPlaying);
+        return;
+      }
+      lastPrevTapAt = now;
+      state.positionMs = 0;
+      renderProgressOnly();
+      if (state.mode === 'live' && state.selectedDeviceId) {
+        if (state.sdkPlayer && state.selectedDeviceId === state.sdkDeviceId) {
+          state.sdkPlayer.seek(0).catch(() => {});
+        } else {
+          spotifyFetch(`/me/player/seek?position_ms=0&device_id=${encodeURIComponent(state.selectedDeviceId)}`, { method: 'PUT' }).catch(() => {});
+        }
+      }
+      showToast('Restarted · Tap again for previous song');
+    }
+    els.prevBtn.addEventListener('click', handlePrevButtonPress);
     els.miniLoopBtn.addEventListener('click', cycleLoopMode);
     els.loopBtn.addEventListener('click', cycleLoopMode);
     els.loopStripBtn.addEventListener('click', cycleLoopMode);
