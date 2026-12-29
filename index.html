@@ -1,0 +1,1398 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b0d10" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>CleanPlay — Minimal Spotify Player with Loop Lock</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #0b0d10;
+      color: #f3f4f6;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 9999px;
+      background: #272b33;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      background: #1ed760;
+      margin-top: -5px;
+      box-shadow: 0 0 0 3px rgba(30, 215, 96, 0.22);
+    }
+    @keyframes pulseBar {
+      0%, 100% { transform: scaleY(0.35); }
+      50% { transform: scaleY(1); }
+    }
+    .eq-bar {
+      transform-origin: bottom;
+      animation: pulseBar 0.9s ease-in-out infinite;
+    }
+    .eq-bar:nth-child(2) { animation-delay: 0.2s; }
+    .eq-bar:nth-child(3) { animation-delay: 0.4s; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#0b0d10] text-zinc-100 selection:bg-emerald-500/30">
+
+  <!-- Top Bar (Single Line, Clean & Locked) -->
+  <header class="sticky top-0 z-30 bg-[#0b0d10]/95 backdrop-blur-md border-b border-zinc-800/80">
+    <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <button id="backBtn" type="button" class="hidden p-2 -ml-2 rounded-full text-zinc-300 hover:text-white hover:bg-zinc-800 active:scale-95 transition" aria-label="Back to Playlists">
+          <i data-lucide="arrow-left" class="w-5 h-5"></i>
+        </button>
+        <div id="brandIcon" class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+          <i data-lucide="disc-3" class="w-4 h-4 text-emerald-400"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 id="headerTitle" class="text-base font-semibold tracking-tight truncate">Playlists</h1>
+          <p id="headerSub" class="text-[11px] text-zinc-400 truncate">Demo Mode · Tap Connect for Spotify</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="deviceBtn" type="button" class="h-9 px-2.5 rounded-full bg-zinc-900 border border-zinc-800 hover:border-zinc-700 text-xs font-medium text-zinc-300 flex items-center gap-1.5 active:scale-95 transition" title="Select playback device">
+          <i data-lucide="smartphone" class="w-3.5 h-3.5 text-emerald-400"></i>
+          <span id="deviceLabel" class="hidden sm:inline max-w-[100px] truncate">This Browser</span>
+        </button>
+        <button id="connectBtn" type="button" class="h-9 px-3 rounded-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold flex items-center gap-1.5 active:scale-95 transition">
+          <i data-lucide="plug" class="w-3.5 h-3.5"></i>
+          <span id="connectBtnText">Connect</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Persistent Loop Lock Status Strip -->
+  <div class="bg-[#11141a] border-b border-zinc-800/70">
+    <div class="max-w-2xl mx-auto px-4 py-2 flex items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2 min-w-0">
+        <span id="loopLockBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          <i data-lucide="lock" class="w-3 h-3"></i>
+          <span id="loopLockText">Loop Lock: Playlist</span>
+        </span>
+        <span id="shuffleBadge" class="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-full text-zinc-400 bg-zinc-900 border border-zinc-800">
+          Shuffle: Off
+        </span>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="simResetBtn" type="button" class="px-2.5 py-1 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 transition" title="Test how Loop Lock automatically fights Spotify resetting repeat">
+          Test Spotify Reset
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content Area (Strictly 2 Views: Playlists or Tracklist — Never Random Screens) -->
+  <main class="flex-1 max-w-2xl w-full mx-auto px-4 pt-4 pb-44">
+
+    <!-- Search Bar -->
+    <div class="relative mb-4">
+      <i data-lucide="search" class="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+      <input
+        id="searchInput"
+        type="text"
+        placeholder="Filter playlists..."
+        autocomplete="off"
+        class="w-full h-10 pl-10 pr-9 rounded-xl bg-zinc-900/90 border border-zinc-800 focus:border-emerald-500/60 focus:outline-none text-sm text-zinc-100 placeholder:text-zinc-500 transition"
+      />
+      <button id="clearSearchBtn" type="button" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-zinc-400 hover:text-white" aria-label="Clear filter">
+        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+
+    <!-- View 1: Playlists Grid / List -->
+    <section id="playlistsView" class="space-y-2.5"></section>
+
+    <!-- View 2: Selected Playlist Tracklist -->
+    <section id="tracksView" class="hidden">
+      <div id="playlistHero" class="mb-4 p-4 rounded-2xl bg-zinc-900/80 border border-zinc-800/80 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3.5 min-w-0">
+          <div id="heroArt" class="w-14 h-14 rounded-xl shrink-0 flex items-center justify-center shadow-lg"></div>
+          <div class="min-w-0">
+            <h2 id="heroTitle" class="text-base font-semibold truncate">Playlist</h2>
+            <p id="heroMeta" class="text-xs text-zinc-400 mt-0.5 truncate">0 tracks</p>
+          </div>
+        </div>
+        <button id="playAllBtn" type="button" class="h-11 px-4 rounded-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-sm flex items-center gap-1.5 shrink-0 active:scale-95 transition shadow-lg shadow-emerald-500/15">
+          <i data-lucide="play" class="w-4 h-4 fill-current"></i>
+          <span>Play</span>
+        </button>
+      </div>
+
+      <div id="apiNotice" class="hidden mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 leading-relaxed"></div>
+
+      <div id="tracksList" class="space-y-1"></div>
+    </section>
+  </main>
+
+  <!-- Fixed Bottom Now Playing + Loop Lock Dock -->
+  <footer class="fixed bottom-0 inset-x-0 z-40 bg-[#11141a]/95 backdrop-blur-xl border-t border-zinc-800/90">
+    <div class="max-w-2xl mx-auto px-4 pt-2.5 pb-3.5">
+
+      <!-- Progress Bar -->
+      <div class="flex items-center gap-2.5 mb-2">
+        <span id="timeElapsed" class="text-[11px] tabular-nums text-zinc-400 w-9 text-right">0:00</span>
+        <input id="seekBar" type="range" min="0" max="100" value="0" class="flex-1 h-4" aria-label="Track progress" />
+        <span id="timeTotal" class="text-[11px] tabular-nums text-zinc-400 w-9">0:00</span>
+      </div>
+
+      <!-- Track Info + Core Controls -->
+      <div class="flex items-center justify-between gap-3">
+        <!-- Current Track -->
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <div id="nowPlayingArt" class="w-11 h-11 rounded-lg bg-zinc-800 shrink-0 flex items-center justify-center overflow-hidden">
+            <i data-lucide="music" class="w-5 h-5 text-zinc-500"></i>
+          </div>
+          <div class="min-w-0">
+            <p id="nowPlayingTitle" class="text-sm font-semibold text-zinc-100 truncate">Nothing playing</p>
+            <p id="nowPlayingArtist" class="text-xs text-zinc-400 truncate">Pick a playlist or song</p>
+          </div>
+        </div>
+
+        <!-- Transport + Persistent Loop Button -->
+        <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+          <button id="shuffleBtn" type="button" class="w-9 h-9 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:scale-95 transition" aria-label="Toggle shuffle" title="Shuffle">
+            <i data-lucide="shuffle" class="w-4 h-4"></i>
+          </button>
+          <button id="prevBtn" type="button" class="w-9 h-9 rounded-full flex items-center justify-center text-zinc-200 hover:text-white hover:bg-zinc-800/80 active:scale-95 transition" aria-label="Previous track">
+            <i data-lucide="skip-back" class="w-5 h-5 fill-current"></i>
+          </button>
+          <button id="playPauseBtn" type="button" class="w-11 h-11 rounded-full bg-white hover:bg-zinc-200 text-zinc-950 flex items-center justify-center active:scale-95 transition shadow-md" aria-label="Play or pause">
+            <i id="playPauseIcon" data-lucide="play" class="w-5 h-5 fill-current ml-0.5"></i>
+          </button>
+          <button id="nextBtn" type="button" class="w-9 h-9 rounded-full flex items-center justify-center text-zinc-200 hover:text-white hover:bg-zinc-800/80 active:scale-95 transition" aria-label="Next track">
+            <i data-lucide="skip-forward" class="w-5 h-5 fill-current"></i>
+          </button>
+          <button id="loopBtn" type="button" class="h-9 px-2.5 rounded-full flex items-center gap-1 text-xs font-semibold border transition active:scale-95" aria-label="Cycle Loop Lock mode" title="Loop Lock (Off / Playlist / Song)">
+            <i id="loopIcon" data-lucide="repeat" class="w-4 h-4"></i>
+            <span id="loopShortLabel" class="hidden sm:inline">All</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Connect Spotify Modal -->
+  <div id="connectModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full sm:max-w-md bg-[#141820] border border-zinc-800 rounded-t-2xl sm:rounded-2xl p-5 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base font-semibold">Connect Your Spotify Account</h2>
+        <button id="closeConnectModal" type="button" class="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-zinc-800" aria-label="Close modal">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div id="envWarning" class="hidden mb-3.5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 leading-relaxed">
+        <strong>Preview / local file detected:</strong> Spotify OAuth requires this file to be opened from an <strong>HTTPS URL</strong> (like free GitHub Pages or Netlify Drop) or <strong>http://127.0.0.1:8000</strong>. Download this HTML file and host it there to sign in for real.
+      </div>
+
+      <ol class="text-xs text-zinc-300 space-y-2 mb-4 list-decimal list-inside leading-relaxed">
+        <li>Open <strong>developer.spotify.com/dashboard</strong> (requires Spotify Premium) and click <strong>Create app</strong>.</li>
+        <li>Under <strong>Redirect URIs</strong>, add this exact URL (copy below) and check <strong>Web API</strong> + <strong>Web Playback SDK</strong>.</li>
+        <li>Paste your <strong>Client ID</strong> below and tap <strong>Sign in with Spotify</strong>.</li>
+      </ol>
+
+      <div class="mb-3">
+        <label class="block text-[11px] font-medium text-zinc-400 mb-1">Your Redirect URI (exact match)</label>
+        <div class="flex items-center gap-2">
+          <input id="redirectUriField" type="text" readonly class="flex-1 h-9 px-3 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-300 font-mono truncate" />
+          <button id="copyRedirectBtn" type="button" class="h-9 px-3 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-100 shrink-0 transition">Copy</button>
+        </div>
+      </div>
+
+      <div class="mb-4">
+        <label for="clientIdInput" class="block text-[11px] font-medium text-zinc-400 mb-1">Spotify Client ID</label>
+        <input id="clientIdInput" type="text" placeholder="e.g. 9f3c2a1b4d5e6f7a8b9c0d1e2f3a4b5c" class="w-full h-10 px-3 rounded-lg bg-zinc-900 border border-zinc-700 focus:border-emerald-500 focus:outline-none text-xs font-mono text-zinc-100 placeholder:text-zinc-600" />
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="startOAuthBtn" type="button" class="flex-1 h-10 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-sm transition active:scale-[0.98]">
+          Sign in with Spotify
+        </button>
+        <button id="disconnectBtn" type="button" class="hidden h-10 px-3.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 text-xs font-semibold transition">
+          Log out
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Device Picker Modal -->
+  <div id="deviceModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full sm:max-w-sm bg-[#141820] border border-zinc-800 rounded-t-2xl sm:rounded-2xl p-5">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base font-semibold">Playback Device</h2>
+        <button id="closeDeviceModal" type="button" class="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-zinc-800" aria-label="Close device picker">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <p class="text-xs text-zinc-400 mb-3">Choose whether audio plays inside this browser tab (Web Playback SDK) or through your phone's Spotify app (Spotify Connect).</p>
+      <div id="deviceList" class="space-y-2 mb-3"></div>
+      <button id="refreshDevicesBtn" type="button" class="w-full h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-200 transition">
+        Refresh Devices
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-50 opacity-0 transition-opacity duration-200">
+    <div id="toastBody" class="px-3.5 py-2 rounded-full bg-zinc-900/95 border border-emerald-500/40 text-xs font-medium text-emerald-200 shadow-xl whitespace-nowrap"></div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // Safe storage helpers (sandbox-safe)
+    // =========================================================================
+    const storage = {
+      get(key, fallback = null) {
+        try {
+          const val = window.localStorage.getItem(key);
+          return val !== null ? val : fallback;
+        } catch {
+          return fallback;
+        }
+      },
+      set(key, val) {
+        try {
+          window.localStorage.setItem(key, val);
+        } catch {}
+      },
+      remove(key) {
+        try {
+          window.localStorage.removeItem(key);
+        } catch {}
+      }
+    };
+
+    // =========================================================================
+    // Demo Data (Loads immediately in preview; replaced by real Spotify library)
+    // =========================================================================
+    const DEMO_PLAYLISTS = [
+      {
+        id: 'demo-night-drive',
+        name: 'Late Night Drive (Demo)',
+        owner: 'You',
+        ownedByMe: true,
+        gradient: 'from-emerald-600 to-teal-900',
+        uri: 'spotify:playlist:demo-night-drive',
+        tracks: [
+          { id: 't1', uri: 'spotify:track:t1', name: 'Midnight Highway', artist: 'Neon Echo', album: 'After Hours', durationMs: 214000, gradient: 'from-emerald-500 to-cyan-800' },
+          { id: 't2', uri: 'spotify:track:t2', name: 'City Lights Fade', artist: 'Velvet Pulse', album: 'Overpass', durationMs: 198000, gradient: 'from-teal-500 to-slate-800' },
+          { id: 't3', uri: 'spotify:track:t3', name: 'Zero Distractions', artist: 'Static Bloom', album: 'Clean Signal', durationMs: 236000, gradient: 'from-cyan-600 to-indigo-900' },
+          { id: 't4', uri: 'spotify:track:t4', name: '3 AM Static', artist: 'Chrome Coast', album: 'Nightshift', durationMs: 185000, gradient: 'from-emerald-700 to-zinc-900' }
+        ]
+      },
+      {
+        id: 'demo-gym',
+        name: 'Heavy Focus & Gym (Demo)',
+        owner: 'You',
+        ownedByMe: true,
+        gradient: 'from-amber-600 to-orange-950',
+        uri: 'spotify:playlist:demo-gym',
+        tracks: [
+          { id: 't5', uri: 'spotify:track:t5', name: 'Iron Tempo', artist: 'Kinetix', album: 'Full Rep', durationMs: 179000, gradient: 'from-amber-500 to-red-900' },
+          { id: 't6', uri: 'spotify:track:t6', name: 'No Skips Allowed', artist: 'Breakline', album: 'Momentum', durationMs: 205000, gradient: 'from-orange-500 to-zinc-900' },
+          { id: 't7', uri: 'spotify:track:t7', name: 'Overdrive Loop', artist: 'Volt District', album: 'Surge', durationMs: 191000, gradient: 'from-red-600 to-amber-950' }
+        ]
+      },
+      {
+        id: 'demo-chill',
+        name: '100-Hour Chill Vault (Demo)',
+        owner: 'You',
+        ownedByMe: true,
+        gradient: 'from-indigo-600 to-slate-900',
+        uri: 'spotify:playlist:demo-chill',
+        tracks: [
+          { id: 't8', uri: 'spotify:track:t8', name: 'Rain on Glass', artist: 'Quiet Tape', album: 'Windowseat', durationMs: 242000, gradient: 'from-indigo-500 to-slate-900' },
+          { id: 't9', uri: 'spotify:track:t9', name: 'Analog Drift', artist: 'Soft Circuit', album: 'Tape 04', durationMs: 221000, gradient: 'from-violet-600 to-zinc-900' },
+          { id: 't10', uri: 'spotify:track:t10', name: 'Slow Morning Coffee', artist: 'Pine & Vinyl', album: 'Sunday', durationMs: 188000, gradient: 'from-sky-600 to-slate-900' }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // App State
+    // =========================================================================
+    const state = {
+      mode: 'demo', // 'demo' | 'live'
+      accessToken: storage.get('cp_access_token', ''),
+      tokenExpiresAt: Number(storage.get('cp_token_expires', '0')),
+      clientId: storage.get('cp_client_id', ''),
+      userId: storage.get('cp_user_id', ''),
+      userName: storage.get('cp_user_name', ''),
+
+      // Persistent view state (never switches screens unexpectedly)
+      view: storage.get('cp_view', 'playlists'), // 'playlists' | 'tracks'
+      activePlaylistId: storage.get('cp_active_playlist', ''),
+      searchQuery: '',
+
+      // Persistent Loop Lock & Shuffle
+      loopMode: storage.get('cp_loop_mode', 'context'), // 'off' | 'context' | 'track'
+      shuffleOn: storage.get('cp_shuffle', 'false') === 'true',
+
+      // Data
+      playlists: DEMO_PLAYLISTS,
+      tracksByPlaylist: {},
+      devices: [
+        { id: 'demo-browser', name: 'This Browser (Demo)', type: 'Smartphone', is_active: true },
+        { id: 'demo-s23', name: 'Galaxy S23 Ultra (Spotify App)', type: 'Smartphone', is_active: false }
+      ],
+      selectedDeviceId: 'demo-browser',
+      sdkDeviceId: null,
+      sdkPlayer: null,
+
+      // Playback state
+      currentPlaylistId: 'demo-night-drive',
+      currentTrackIndex: 0,
+      currentTrack: DEMO_PLAYLISTS[0].tracks[0],
+      isPlaying: false,
+      positionMs: 0,
+      durationMs: DEMO_PLAYLISTS[0].tracks[0].durationMs,
+      demoTimer: null,
+      livePollTimer: null
+    };
+
+    // Populate initial demo track map
+    DEMO_PLAYLISTS.forEach(p => {
+      state.tracksByPlaylist[p.id] = p.tracks;
+    });
+
+    // =========================================================================
+    // DOM References
+    // =========================================================================
+    const els = {
+      backBtn: document.getElementById('backBtn'),
+      brandIcon: document.getElementById('brandIcon'),
+      headerTitle: document.getElementById('headerTitle'),
+      headerSub: document.getElementById('headerSub'),
+      deviceBtn: document.getElementById('deviceBtn'),
+      deviceLabel: document.getElementById('deviceLabel'),
+      connectBtn: document.getElementById('connectBtn'),
+      connectBtnText: document.getElementById('connectBtnText'),
+      loopLockBadge: document.getElementById('loopLockBadge'),
+      loopLockText: document.getElementById('loopLockText'),
+      shuffleBadge: document.getElementById('shuffleBadge'),
+      simResetBtn: document.getElementById('simResetBtn'),
+      searchInput: document.getElementById('searchInput'),
+      clearSearchBtn: document.getElementById('clearSearchBtn'),
+      playlistsView: document.getElementById('playlistsView'),
+      tracksView: document.getElementById('tracksView'),
+      heroArt: document.getElementById('heroArt'),
+      heroTitle: document.getElementById('heroTitle'),
+      heroMeta: document.getElementById('heroMeta'),
+      playAllBtn: document.getElementById('playAllBtn'),
+      apiNotice: document.getElementById('apiNotice'),
+      tracksList: document.getElementById('tracksList'),
+      timeElapsed: document.getElementById('timeElapsed'),
+      timeTotal: document.getElementById('timeTotal'),
+      seekBar: document.getElementById('seekBar'),
+      nowPlayingArt: document.getElementById('nowPlayingArt'),
+      nowPlayingTitle: document.getElementById('nowPlayingTitle'),
+      nowPlayingArtist: document.getElementById('nowPlayingArtist'),
+      shuffleBtn: document.getElementById('shuffleBtn'),
+      prevBtn: document.getElementById('prevBtn'),
+      playPauseBtn: document.getElementById('playPauseBtn'),
+      playPauseIcon: document.getElementById('playPauseIcon'),
+      nextBtn: document.getElementById('nextBtn'),
+      loopBtn: document.getElementById('loopBtn'),
+      loopIcon: document.getElementById('loopIcon'),
+      loopShortLabel: document.getElementById('loopShortLabel'),
+      connectModal: document.getElementById('connectModal'),
+      closeConnectModal: document.getElementById('closeConnectModal'),
+      envWarning: document.getElementById('envWarning'),
+      redirectUriField: document.getElementById('redirectUriField'),
+      copyRedirectBtn: document.getElementById('copyRedirectBtn'),
+      clientIdInput: document.getElementById('clientIdInput'),
+      startOAuthBtn: document.getElementById('startOAuthBtn'),
+      disconnectBtn: document.getElementById('disconnectBtn'),
+      deviceModal: document.getElementById('deviceModal'),
+      closeDeviceModal: document.getElementById('closeDeviceModal'),
+      deviceList: document.getElementById('deviceList'),
+      refreshDevicesBtn: document.getElementById('refreshDevicesBtn'),
+      toast: document.getElementById('toast'),
+      toastBody: document.getElementById('toastBody')
+    };
+
+    // =========================================================================
+    // Utilities
+    // =========================================================================
+    let toastTimeout = null;
+    function showToast(msg) {
+      els.toastBody.textContent = msg;
+      els.toast.classList.remove('opacity-0');
+      els.toast.classList.add('opacity-100');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        els.toast.classList.remove('opacity-100');
+        els.toast.classList.add('opacity-0');
+      }, 2400);
+    }
+
+    function formatMs(ms) {
+      const totalSec = Math.max(0, Math.floor((ms || 0) / 1000));
+      const m = Math.floor(totalSec / 60);
+      const s = totalSec % 60;
+      return `${m}:${s < 10 ? '0' : ''}${s}`;
+    }
+
+    function getCleanRedirectUri() {
+      try {
+        const u = new URL(window.location.href);
+        if (u.protocol === 'https:' || u.hostname === '127.0.0.1' || u.hostname === '[::1]') {
+          return `${u.origin}${u.pathname}`;
+        }
+      } catch {}
+      return 'https://your-username.github.io/cleanplay/';
+    }
+
+    function isValidOAuthHost() {
+      try {
+        const u = new URL(window.location.href);
+        return (u.protocol === 'https:' && !u.hostname.includes('googleusercontent') && !u.hostname.includes('localhost')) ||
+               u.hostname === '127.0.0.1' || u.hostname === '[::1]';
+      } catch {
+        return false;
+      }
+    }
+
+    // =========================================================================
+    // Spotify OAuth 2.0 PKCE Flow (2026 Compliant — No Implicit Grant)
+    // =========================================================================
+    function generateRandomString(len) {
+      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+      const values = new Uint8Array(len);
+      window.crypto.getRandomValues(values);
+      return Array.from(values, x => chars[x % chars.length]).join('');
+    }
+
+    async function sha256Base64Url(plain) {
+      const data = new TextEncoder().encode(plain);
+      const digest = await window.crypto.subtle.digest('SHA-256', data);
+      return btoa(String.fromCharCode(...new Uint8Array(digest)))
+        .replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+    }
+
+    async function startSpotifyOAuth() {
+      const clientId = els.clientIdInput.value.trim();
+      if (!clientId) {
+        showToast('Enter your Spotify Client ID first');
+        return;
+      }
+      if (!isValidOAuthHost()) {
+        showToast('Host this HTML file on HTTPS or 127.0.0.1 to sign in');
+        return;
+      }
+
+      storage.set('cp_client_id', clientId);
+      state.clientId = clientId;
+
+      const verifier = generateRandomString(64);
+      storage.set('cp_pkce_verifier', verifier);
+      const challenge = await sha256Base64Url(verifier);
+      const redirectUri = getCleanRedirectUri();
+
+      const scopes = [
+        'streaming',
+        'user-read-email',
+        'user-read-private',
+        'playlist-read-private',
+        'playlist-read-collaborative',
+        'user-read-playback-state',
+        'user-modify-playback-state',
+        'user-read-currently-playing'
+      ].join(' ');
+
+      const params = new URLSearchParams({
+        response_type: 'code',
+        client_id: clientId,
+        scope: scopes,
+        code_challenge_method: 'S256',
+        code_challenge: challenge,
+        redirect_uri: redirectUri
+      });
+
+      window.location.href = `https://accounts.spotify.com/authorize?${params.toString()}`;
+    }
+
+    async function handleOAuthCallback() {
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get('code');
+      const error = params.get('error');
+      if (error) {
+        showToast(`Spotify login canceled: ${error}`);
+        window.history.replaceState({}, document.title, window.location.pathname);
+        return false;
+      }
+      if (!code) return false;
+
+      const verifier = storage.get('cp_pkce_verifier', '');
+      const clientId = storage.get('cp_client_id', '');
+      if (!verifier || !clientId) return false;
+
+      try {
+        const res = await fetch('https://accounts.spotify.com/api/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            client_id: clientId,
+            grant_type: 'authorization_code',
+            code,
+            redirect_uri: getCleanRedirectUri(),
+            code_verifier: verifier
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.access_token) {
+          throw new Error(data.error_description || 'Token exchange failed');
+        }
+        state.accessToken = data.access_token;
+        state.tokenExpiresAt = Date.now() + (data.expires_in - 60) * 1000;
+        storage.set('cp_access_token', state.accessToken);
+        storage.set('cp_token_expires', String(state.tokenExpiresAt));
+        if (data.refresh_token) storage.set('cp_refresh_token', data.refresh_token);
+
+        window.history.replaceState({}, document.title, window.location.pathname);
+        showToast('Connected to Spotify');
+        return true;
+      } catch (err) {
+        showToast(`Auth error: ${err.message}`);
+        return false;
+      }
+    }
+
+    async function refreshAccessTokenIfNeeded() {
+      if (!state.accessToken) return false;
+      if (Date.now() < state.tokenExpiresAt) return true;
+      const refreshToken = storage.get('cp_refresh_token', '');
+      if (!refreshToken || !state.clientId) return false;
+
+      try {
+        const res = await fetch('https://accounts.spotify.com/api/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            grant_type: 'refresh_token',
+            refresh_token: refreshToken,
+            client_id: state.clientId
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.access_token) return false;
+        state.accessToken = data.access_token;
+        state.tokenExpiresAt = Date.now() + (data.expires_in - 60) * 1000;
+        storage.set('cp_access_token', state.accessToken);
+        storage.set('cp_token_expires', String(state.tokenExpiresAt));
+        if (data.refresh_token) storage.set('cp_refresh_token', data.refresh_token);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    async function spotifyFetch(path, options = {}) {
+      const ok = await refreshAccessTokenIfNeeded();
+      if (!ok) throw new Error('Not authenticated');
+      const res = await fetch(`https://api.spotify.com/v1${path}`, {
+        ...options,
+        headers: {
+          Authorization: `Bearer ${state.accessToken}`,
+          'Content-Type': 'application/json',
+          ...(options.headers || {})
+        }
+      });
+      if (res.status === 204) return null;
+      const text = await res.text();
+      const json = text ? JSON.parse(text) : null;
+      if (!res.ok) {
+        const err = new Error(json?.error?.message || `HTTP ${res.status}`);
+        err.status = res.status;
+        throw err;
+      }
+      return json;
+    }
+
+    // =========================================================================
+    // Live Spotify Data & Web Playback SDK
+    // =========================================================================
+    async function initLiveMode() {
+      state.mode = 'live';
+      els.connectBtnText.textContent = 'Connected';
+      els.disconnectBtn.classList.remove('hidden');
+
+      try {
+        const me = await spotifyFetch('/me');
+        state.userId = me.id || '';
+        state.userName = me.display_name || me.id || 'Spotify';
+        storage.set('cp_user_id', state.userId);
+        storage.set('cp_user_name', state.userName);
+
+        await loadLivePlaylists();
+        await refreshDevices();
+        initWebPlaybackSDK();
+        startLivePolling();
+        renderAll();
+      } catch (err) {
+        showToast(`Spotify sync error: ${err.message}`);
+      }
+    }
+
+    async function loadLivePlaylists() {
+      let items = [];
+      let nextPath = '/me/playlists?limit=50';
+      while (nextPath && items.length < 200) {
+        const data = await spotifyFetch(nextPath);
+        items = items.concat(data.items || []);
+        nextPath = data.next ? data.next.replace('https://api.spotify.com/v1', '') : null;
+      }
+      state.playlists = items.map(p => ({
+        id: p.id,
+        name: p.name || 'Untitled Playlist',
+        owner: p.owner?.display_name || p.owner?.id || 'Unknown',
+        ownedByMe: (p.owner?.id === state.userId) || Boolean(p.collaborative),
+        image: p.images?.[0]?.url || '',
+        total: p.items?.total ?? p.tracks?.total ?? 0,
+        uri: p.uri
+      }));
+    }
+
+    async function loadLivePlaylistTracks(playlistId) {
+      try {
+        let collected = [];
+        // February 2026 Spotify Web API endpoint: /playlists/{id}/items
+        let nextPath = `/playlists/${playlistId}/items?limit=100`;
+        while (nextPath && collected.length < 500) {
+          const data = await spotifyFetch(nextPath);
+          const rows = (data.items || []).map(entry => {
+            // 2026 API renamed .track -> .item; support both cleanly
+            const t = entry.item || entry.track;
+            if (!t || !t.uri) return null;
+            return {
+              id: t.id || t.uri,
+              uri: t.uri,
+              name: t.name || 'Unknown Track',
+              artist: (t.artists || []).map(a => a.name).join(', ') || 'Unknown Artist',
+              album: t.album?.name || '',
+              image: t.album?.images?.[t.album.images.length - 1]?.url || t.album?.images?.[0]?.url || '',
+              durationMs: t.duration_ms || 0
+            };
+          }).filter(Boolean);
+          collected = collected.concat(rows);
+          nextPath = data.next ? data.next.replace('https://api.spotify.com/v1', '') : null;
+        }
+        state.tracksByPlaylist[playlistId] = collected;
+        els.apiNotice.classList.add('hidden');
+      } catch (err) {
+        state.tracksByPlaylist[playlistId] = [];
+        els.apiNotice.classList.remove('hidden');
+        if (err.status === 403) {
+          els.apiNotice.textContent = 'Spotify restricted track-list reading for playlists you do not own or collaborate on (Feb 2026 API rule). Tap Play above to play the whole playlist anyway, or duplicate it into your own playlist to browse songs.';
+        } else {
+          els.apiNotice.textContent = `Could not load tracks: ${err.message}`;
+        }
+      }
+      renderTracksView();
+    }
+
+    function initWebPlaybackSDK() {
+      if (state.sdkPlayer) return;
+      window.onSpotifyWebPlaybackSDKReady = () => {
+        const player = new window.Spotify.Player({
+          name: 'CleanPlay Browser (S23)',
+          getOAuthToken: async cb => {
+            await refreshAccessTokenIfNeeded();
+            cb(state.accessToken);
+          },
+          volume: 0.9
+        });
+
+        player.addListener('ready', ({ device_id }) => {
+          state.sdkDeviceId = device_id;
+          state.selectedDeviceId = device_id;
+          els.deviceLabel.textContent = 'This Browser';
+          refreshDevices();
+          showToast('Browser player ready');
+        });
+
+        player.addListener('player_state_changed', s => {
+          if (!s) return;
+          const t = s.track_window?.current_track;
+          if (t) {
+            state.currentTrack = {
+              id: t.id,
+              uri: t.uri,
+              name: t.name,
+              artist: (t.artists || []).map(a => a.name).join(', '),
+              image: t.album?.images?.[0]?.url || '',
+              durationMs: s.duration || t.duration_ms || 0
+            };
+          }
+          state.isPlaying = !s.paused;
+          state.positionMs = s.position || 0;
+          state.durationMs = s.duration || state.durationMs;
+
+          // Enforce Loop Lock if Spotify silently dropped repeat mode
+          const repeatMap = { 0: 'off', 1: 'context', 2: 'track' };
+          const actualRepeat = repeatMap[s.repeat_mode] || 'off';
+          if (state.loopMode !== 'off' && actualRepeat !== state.loopMode) {
+            enforceLoopLock(true);
+          }
+          renderPlayerBar();
+        });
+
+        player.connect();
+        state.sdkPlayer = player;
+      };
+
+      const script = document.createElement('script');
+      script.src = 'https://sdk.scdn.co/spotify-player.js';
+      script.async = true;
+      document.body.appendChild(script);
+    }
+
+    async function refreshDevices() {
+      if (state.mode !== 'live') {
+        renderDeviceModalList();
+        return;
+      }
+      try {
+        const data = await spotifyFetch('/me/player/devices');
+        state.devices = data.devices || [];
+        const active = state.devices.find(d => d.id === state.selectedDeviceId) || state.devices.find(d => d.is_active) || state.devices[0];
+        if (active) {
+          state.selectedDeviceId = active.id;
+          els.deviceLabel.textContent = active.name;
+        }
+        renderDeviceModalList();
+      } catch {}
+    }
+
+    function startLivePolling() {
+      if (state.livePollTimer) clearInterval(state.livePollTimer);
+      state.livePollTimer = setInterval(syncLivePlayerState, 4000);
+    }
+
+    async function syncLivePlayerState() {
+      if (state.mode !== 'live' || document.hidden) return;
+      try {
+        const p = await spotifyFetch('/me/player');
+        if (!p || !p.item) return;
+        state.isPlaying = Boolean(p.is_playing);
+        state.positionMs = p.progress_ms || 0;
+        state.durationMs = p.item.duration_ms || 0;
+        state.currentTrack = {
+          id: p.item.id,
+          uri: p.item.uri,
+          name: p.item.name,
+          artist: (p.item.artists || []).map(a => a.name).join(', '),
+          image: p.item.album?.images?.[0]?.url || '',
+          durationMs: p.item.duration_ms || 0
+        };
+        // Loop Lock Watchdog: if Spotify reset repeat, force it right back on
+        if (state.loopMode !== 'off' && p.repeat_state !== state.loopMode) {
+          await enforceLoopLock(true);
+        }
+        renderPlayerBar();
+      } catch {}
+    }
+
+    async function enforceLoopLock(wasReset = false) {
+      if (state.mode === 'live') {
+        try {
+          const qs = state.selectedDeviceId ? `&device_id=${encodeURIComponent(state.selectedDeviceId)}` : '';
+          await spotifyFetch(`/me/player/repeat?state=${state.loopMode}${qs}`, { method: 'PUT' });
+          if (wasReset) showToast(`Loop Lock restored (${loopLabel(state.loopMode)})`);
+        } catch {}
+      } else if (wasReset) {
+        showToast(`Loop Lock restored (${loopLabel(state.loopMode)})`);
+      }
+      renderLoopUI();
+    }
+
+    // =========================================================================
+    // Playback Controls (Unified Demo + Live)
+    // =========================================================================
+    async function playPlaylistOrTrack(playlistId, trackIndex = 0) {
+      const playlist = state.playlists.find(p => p.id === playlistId);
+      if (!playlist) return;
+
+      state.currentPlaylistId = playlistId;
+      state.currentTrackIndex = trackIndex;
+
+      if (state.mode === 'demo') {
+        const list = state.tracksByPlaylist[playlistId] || [];
+        const track = list[trackIndex];
+        if (!track) return;
+        state.currentTrack = track;
+        state.durationMs = track.durationMs;
+        state.positionMs = 0;
+        state.isPlaying = true;
+        startDemoTicker();
+        renderAll();
+        showToast(`Playing "${track.name}" · Loop: ${loopLabel(state.loopMode)}`);
+        return;
+      }
+
+      // Live Spotify playback
+      try {
+        const list = state.tracksByPlaylist[playlistId] || [];
+        const targetTrack = list[trackIndex];
+        const body = { context_uri: playlist.uri };
+        if (targetTrack?.uri) {
+          body.offset = { uri: targetTrack.uri };
+        }
+        const qs = state.selectedDeviceId ? `?device_id=${encodeURIComponent(state.selectedDeviceId)}` : '';
+        await spotifyFetch(`/me/player/play${qs}`, {
+          method: 'PUT',
+          body: JSON.stringify(body)
+        });
+        state.isPlaying = true;
+        // Immediately enforce Loop Lock & Shuffle after starting playback
+        await enforceLoopLock(false);
+        await spotifyFetch(`/me/player/shuffle?state=${state.shuffleOn}${qs ? '&' + qs.slice(1) : ''}`, { method: 'PUT' });
+        setTimeout(syncLivePlayerState, 500);
+        renderAll();
+      } catch (err) {
+        showToast(`Playback failed: ${err.message}`);
+      }
+    }
+
+    async function togglePlayPause() {
+      if (state.mode === 'demo') {
+        state.isPlaying = !state.isPlaying;
+        if (state.isPlaying) startDemoTicker();
+        else stopDemoTicker();
+        renderPlayerBar();
+        renderTracksView();
+        return;
+      }
+
+      try {
+        const qs = state.selectedDeviceId ? `?device_id=${encodeURIComponent(state.selectedDeviceId)}` : '';
+        if (state.isPlaying) {
+          await spotifyFetch(`/me/player/pause${qs}`, { method: 'PUT' });
+          state.isPlaying = false;
+        } else {
+          await spotifyFetch(`/me/player/play${qs}`, { method: 'PUT' });
+          state.isPlaying = true;
+          await enforceLoopLock(false);
+        }
+        renderPlayerBar();
+      } catch (err) {
+        showToast(`Control error: ${err.message}`);
+      }
+    }
+
+    async function skipTrack(delta) {
+      if (state.mode === 'demo') {
+        const list = state.tracksByPlaylist[state.currentPlaylistId] || [];
+        if (!list.length) return;
+        let nextIdx = state.currentTrackIndex + delta;
+        if (state.shuffleOn && delta > 0 && list.length > 1) {
+          nextIdx = (state.currentTrackIndex + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length;
+        } else if (nextIdx >= list.length) {
+          if (state.loopMode === 'context') {
+            nextIdx = 0;
+          } else {
+            state.isPlaying = false;
+            state.positionMs = 0;
+            stopDemoTicker();
+            renderPlayerBar();
+            return;
+          }
+        } else if (nextIdx < 0) {
+          nextIdx = list.length - 1;
+        }
+        await playPlaylistOrTrack(state.currentPlaylistId, nextIdx);
+        return;
+      }
+
+      try {
+        const qs = state.selectedDeviceId ? `?device_id=${encodeURIComponent(state.selectedDeviceId)}` : '';
+        const endpoint = delta > 0 ? '/me/player/next' : '/me/player/previous';
+        await spotifyFetch(`${endpoint}${qs}`, { method: 'POST' });
+        await enforceLoopLock(false);
+        setTimeout(syncLivePlayerState, 400);
+      } catch (err) {
+        showToast(`Skip error: ${err.message}`);
+      }
+    }
+
+    function startDemoTicker() {
+      stopDemoTicker();
+      state.demoTimer = setInterval(() => {
+        if (!state.isPlaying) return;
+        state.positionMs += 1000;
+        if (state.positionMs >= state.durationMs) {
+          if (state.loopMode === 'track') {
+            state.positionMs = 0;
+            showToast('Looped song');
+          } else {
+            skipTrack(1);
+            return;
+          }
+        }
+        renderProgressOnly();
+      }, 1000);
+    }
+
+    function stopDemoTicker() {
+      if (state.demoTimer) {
+        clearInterval(state.demoTimer);
+        state.demoTimer = null;
+      }
+    }
+
+    // =========================================================================
+    // Loop Lock & Shuffle Toggles
+    // =========================================================================
+    function loopLabel(mode) {
+      if (mode === 'track') return 'Song';
+      if (mode === 'context') return 'Playlist';
+      return 'Off';
+    }
+
+    async function cycleLoopMode() {
+      const order = ['off', 'context', 'track'];
+      const next = order[(order.indexOf(state.loopMode) + 1) % order.length];
+      state.loopMode = next;
+      storage.set('cp_loop_mode', next);
+      await enforceLoopLock(false);
+      showToast(next === 'off' ? 'Loop Lock turned off' : `Loop Lock set: ${loopLabel(next)}`);
+    }
+
+    async function toggleShuffle() {
+      state.shuffleOn = !state.shuffleOn;
+      storage.set('cp_shuffle', String(state.shuffleOn));
+      if (state.mode === 'live') {
+        try {
+          const qs = state.selectedDeviceId ? `&device_id=${encodeURIComponent(state.selectedDeviceId)}` : '';
+          await spotifyFetch(`/me/player/shuffle?state=${state.shuffleOn}${qs}`, { method: 'PUT' });
+        } catch {}
+      }
+      renderLoopUI();
+      showToast(`Shuffle ${state.shuffleOn ? 'On' : 'Off'}`);
+    }
+
+    // =========================================================================
+    // Navigation (Strictly Locked to Playlists <-> Single Playlist)
+    // =========================================================================
+    function openPlaylistsView() {
+      state.view = 'playlists';
+      state.searchQuery = '';
+      els.searchInput.value = '';
+      storage.set('cp_view', 'playlists');
+      renderAll();
+    }
+
+    function openPlaylist(playlistId) {
+      state.view = 'tracks';
+      state.activePlaylistId = playlistId;
+      state.searchQuery = '';
+      els.searchInput.value = '';
+      storage.set('cp_view', 'tracks');
+      storage.set('cp_active_playlist', playlistId);
+      renderAll();
+      if (state.mode === 'live' && !state.tracksByPlaylist[playlistId]) {
+        els.tracksList.innerHTML = '<p class="text-xs text-zinc-400 py-8 text-center">Loading playlist tracks…</p>';
+        loadLivePlaylistTracks(playlistId);
+      }
+    }
+
+    // =========================================================================
+    // Rendering
+    // =========================================================================
+    function renderAll() {
+      renderHeader();
+      renderLoopUI();
+      if (state.view === 'tracks' && state.playlists.some(p => p.id === state.activePlaylistId)) {
+        els.playlistsView.classList.add('hidden');
+        els.tracksView.classList.remove('hidden');
+        els.searchInput.placeholder = 'Filter songs in this playlist...';
+        renderTracksView();
+      } else {
+        state.view = 'playlists';
+        els.tracksView.classList.add('hidden');
+        els.playlistsView.classList.remove('hidden');
+        els.searchInput.placeholder = 'Filter playlists...';
+        renderPlaylistsView();
+      }
+      els.clearSearchBtn.classList.toggle('hidden', !state.searchQuery);
+      renderPlayerBar();
+      lucide.createIcons();
+    }
+
+    function renderHeader() {
+      const inTracks = state.view === 'tracks';
+      els.backBtn.classList.toggle('hidden', !inTracks);
+      els.brandIcon.classList.toggle('hidden', inTracks);
+
+      if (inTracks) {
+        const pl = state.playlists.find(p => p.id === state.activePlaylistId);
+        els.headerTitle.textContent = pl ? pl.name : 'Playlist';
+        els.headerSub.textContent = state.mode === 'live' ? `Connected · ${state.userName}` : 'Demo Mode · Zero screen-switching';
+      } else {
+        els.headerTitle.textContent = 'Playlists';
+        els.headerSub.textContent = state.mode === 'live'
+          ? `${state.playlists.length} playlists · ${state.userName}`
+          : 'Demo Mode · Tap Connect for Spotify';
+      }
+    }
+
+    function renderLoopUI() {
+      const m = state.loopMode;
+      els.loopLockText.textContent = `Loop Lock: ${loopLabel(m)}`;
+      els.shuffleBadge.textContent = `Shuffle: ${state.shuffleOn ? 'On' : 'Off'}`;
+
+      if (m === 'off') {
+        els.loopLockBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium bg-zinc-900 text-zinc-400 border border-zinc-800';
+        els.loopBtn.className = 'h-9 px-2.5 rounded-full flex items-center gap-1 text-xs font-semibold border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white transition active:scale-95';
+        els.loopShortLabel.textContent = 'Off';
+        els.loopIcon.setAttribute('data-lucide', 'repeat');
+      } else if (m === 'context') {
+        els.loopLockBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/35';
+        els.loopBtn.className = 'h-9 px-2.5 rounded-full flex items-center gap-1 text-xs font-semibold border border-emerald-500/50 bg-emerald-500/20 text-emerald-300 transition active:scale-95';
+        els.loopShortLabel.textContent = 'All';
+        els.loopIcon.setAttribute('data-lucide', 'repeat');
+      } else {
+        els.loopLockBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium bg-amber-500/15 text-amber-300 border border-amber-500/35';
+        els.loopBtn.className = 'h-9 px-2.5 rounded-full flex items-center gap-1 text-xs font-semibold border border-amber-500/50 bg-amber-500/20 text-amber-300 transition active:scale-95';
+        els.loopShortLabel.textContent = '1';
+        els.loopIcon.setAttribute('data-lucide', 'repeat-1');
+      }
+
+      els.shuffleBtn.classList.toggle('text-emerald-400', state.shuffleOn);
+      els.shuffleBtn.classList.toggle('text-zinc-400', !state.shuffleOn);
+    }
+
+    function renderPlaylistsView() {
+      const q = state.searchQuery.toLowerCase();
+      const filtered = state.playlists.filter(p => p.name.toLowerCase().includes(q) || p.owner.toLowerCase().includes(q));
+
+      if (!filtered.length) {
+        els.playlistsView.innerHTML = '<div class="py-12 text-center text-sm text-zinc-500">No playlists match your filter.</div>';
+        return;
+      }
+
+      els.playlistsView.innerHTML = filtered.map(p => {
+        const count = p.tracks ? p.tracks.length : (p.total || 0);
+        const artHtml = p.image
+          ? `<img src="${p.image}" alt="" class="w-12 h-12 rounded-xl object-cover shrink-0" />`
+          : `<div class="w-12 h-12 rounded-xl bg-gradient-to-br ${p.gradient || 'from-emerald-600 to-zinc-900'} flex items-center justify-center shrink-0"><i data-lucide="list-music" class="w-5 h-5 text-white/90"></i></div>`;
+
+        return `
+          <div class="group flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-zinc-900/60 hover:bg-zinc-900 border border-zinc-800/70 hover:border-zinc-700 transition">
+            <button type="button" data-open-playlist="${p.id}" class="flex items-center gap-3 min-w-0 flex-1 text-left">
+              ${artHtml}
+              <div class="min-w-0">
+                <p class="text-sm font-semibold text-zinc-100 truncate">${escapeHtml(p.name)}</p>
+                <p class="text-xs text-zinc-400 truncate">${count} songs · ${escapeHtml(p.owner)}</p>
+              </div>
+            </button>
+            <button type="button" data-quick-play="${p.id}" class="w-10 h-10 rounded-full bg-emerald-500/15 hover:bg-emerald-500 text-emerald-400 hover:text-zinc-950 flex items-center justify-center shrink-0 active:scale-95 transition" aria-label="Play ${escapeHtml(p.name)}">
+              <i data-lucide="play" class="w-4 h-4 fill-current ml-0.5"></i>
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderTracksView() {
+      const pl = state.playlists.find(p => p.id === state.activePlaylistId);
+      if (!pl) return;
+
+      els.heroTitle.textContent = pl.name;
+      const tracks = state.tracksByPlaylist[pl.id] || [];
+      els.heroMeta.textContent = `${tracks.length || pl.total || 0} songs · by ${pl.owner}`;
+
+      if (pl.image) {
+        els.heroArt.className = 'w-14 h-14 rounded-xl shrink-0 overflow-hidden shadow-lg';
+        els.heroArt.innerHTML = `<img src="${pl.image}" alt="" class="w-full h-full object-cover" />`;
+      } else {
+        els.heroArt.className = `w-14 h-14 rounded-xl shrink-0 flex items-center justify-center shadow-lg bg-gradient-to-br ${pl.gradient || 'from-emerald-600 to-zinc-900'}`;
+        els.heroArt.innerHTML = '<i data-lucide="list-music" class="w-6 h-6 text-white"></i>';
+      }
+
+      const q = state.searchQuery.toLowerCase();
+      const filtered = tracks
+        .map((t, idx) => ({ ...t, originalIndex: idx }))
+        .filter(t => t.name.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q));
+
+      if (!filtered.length) {
+        els.tracksList.innerHTML = tracks.length
+          ? '<div class="py-10 text-center text-sm text-zinc-500">No songs match your filter.</div>'
+          : '<div class="py-10 text-center text-sm text-zinc-500">No tracks listed. Tap Play above to start the playlist.</div>';
+        return;
+      }
+
+      els.tracksList.innerHTML = filtered.map(t => {
+        const isCurrent = state.currentTrack && state.currentTrack.id === t.id;
+        return `
+          <button type="button" data-play-track="${t.originalIndex}" class="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left transition ${isCurrent ? 'bg-emerald-500/12 border border-emerald-500/30' : 'hover:bg-zinc-900/80 border border-transparent'}">
+            <div class="flex items-center gap-3 min-w-0 flex-1">
+              <div class="w-6 flex items-center justify-center shrink-0">
+                ${isCurrent && state.isPlaying
+                  ? '<div class="flex items-end gap-0.5 h-3.5"><span class="eq-bar w-1 h-full bg-emerald-400 rounded-full"></span><span class="eq-bar w-1 h-full bg-emerald-400 rounded-full"></span><span class="eq-bar w-1 h-full bg-emerald-400 rounded-full"></span></div>'
+                  : `<span class="text-xs tabular-nums ${isCurrent ? 'text-emerald-400 font-semibold' : 'text-zinc-500'}">${t.originalIndex + 1}</span>`}
+              </div>
+              <div class="min-w-0">
+                <p class="text-sm font-medium truncate ${isCurrent ? 'text-emerald-300' : 'text-zinc-100'}">${escapeHtml(t.name)}</p>
+                <p class="text-xs text-zinc-400 truncate">${escapeHtml(t.artist)}</p>
+              </div>
+            </div>
+            <span class="text-xs tabular-nums text-zinc-500 shrink-0">${formatMs(t.durationMs)}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderPlayerBar() {
+      const t = state.currentTrack;
+      if (t) {
+        els.nowPlayingTitle.textContent = t.name;
+        els.nowPlayingArtist.textContent = t.artist;
+        if (t.image) {
+          els.nowPlayingArt.innerHTML = `<img src="${t.image}" alt="" class="w-full h-full object-cover" />`;
+        } else {
+          els.nowPlayingArt.className = `w-11 h-11 rounded-lg shrink-0 flex items-center justify-center bg-gradient-to-br ${t.gradient || 'from-emerald-600 to-zinc-800'}`;
+          els.nowPlayingArt.innerHTML = '<i data-lucide="music" class="w-5 h-5 text-white/90"></i>';
+        }
+      }
+
+      els.playPauseIcon.setAttribute('data-lucide', state.isPlaying ? 'pause' : 'play');
+      els.playPauseIcon.classList.toggle('ml-0.5', !state.isPlaying);
+      renderProgressOnly();
+      lucide.createIcons();
+    }
+
+    function renderProgressOnly() {
+      els.timeElapsed.textContent = formatMs(state.positionMs);
+      els.timeTotal.textContent = formatMs(state.durationMs);
+      const pct = state.durationMs > 0 ? Math.min(100, Math.round((state.positionMs / state.durationMs) * 100)) : 0;
+      els.seekBar.value = String(pct);
+    }
+
+    function renderDeviceModalList() {
+      if (!state.devices.length) {
+        els.deviceList.innerHTML = '<p class="text-xs text-zinc-400 py-3">No active Spotify devices found. Open Spotify once on your phone or use This Browser.</p>';
+        return;
+      }
+      els.deviceList.innerHTML = state.devices.map(d => {
+        const selected = d.id === state.selectedDeviceId;
+        return `
+          <button type="button" data-select-device="${d.id}" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition ${selected ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200' : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-700'}">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <i data-lucide="smartphone" class="w-4 h-4 shrink-0 ${selected ? 'text-emerald-400' : 'text-zinc-500'}"></i>
+              <span class="text-xs font-medium truncate">${escapeHtml(d.name)}</span>
+            </div>
+            ${selected ? '<span class="text-[10px] font-semibold uppercase tracking-wide text-emerald-400">Active</span>' : ''}
+          </button>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // =========================================================================
+    // Event Listeners
+    // =========================================================================
+    els.backBtn.addEventListener('click', openPlaylistsView);
+
+    els.searchInput.addEventListener('input', e => {
+      state.searchQuery = e.target.value;
+      els.clearSearchBtn.classList.toggle('hidden', !state.searchQuery);
+      if (state.view === 'tracks') renderTracksView();
+      else renderPlaylistsView();
+      lucide.createIcons();
+    });
+
+    els.clearSearchBtn.addEventListener('click', () => {
+      state.searchQuery = '';
+      els.searchInput.value = '';
+      els.clearSearchBtn.classList.add('hidden');
+      renderAll();
+    });
+
+    els.playlistsView.addEventListener('click', e => {
+      const playBtn = e.target.closest('[data-quick-play]');
+      if (playBtn) {
+        playPlaylistOrTrack(playBtn.getAttribute('data-quick-play'), 0);
+        return;
+      }
+      const openBtn = e.target.closest('[data-open-playlist]');
+      if (openBtn) {
+        openPlaylist(openBtn.getAttribute('data-open-playlist'));
+      }
+    });
+
+    els.tracksList.addEventListener('click', e => {
+      const row = e.target.closest('[data-play-track]');
+      if (!row) return;
+      const idx = Number(row.getAttribute('data-play-track'));
+      playPlaylistOrTrack(state.activePlaylistId, idx);
+    });
+
+    els.playAllBtn.addEventListener('click', () => {
+      playPlaylistOrTrack(state.activePlaylistId, 0);
+    });
+
+    els.playPauseBtn.addEventListener('click', togglePlayPause);
+    els.prevBtn.addEventListener('click', () => skipTrack(-1));
+    els.nextBtn.addEventListener('click', () => skipTrack(1));
+    els.loopBtn.addEventListener('click', cycleLoopMode);
+    els.shuffleBtn.addEventListener('click', toggleShuffle);
+
+    els.seekBar.addEventListener('input', async e => {
+      const pct = Number(e.target.value) / 100;
+      const targetMs = Math.floor(pct * state.durationMs);
+      state.positionMs = targetMs;
+      renderProgressOnly();
+      if (state.mode === 'live') {
+        try {
+          const qs = state.selectedDeviceId ? `&device_id=${encodeURIComponent(state.selectedDeviceId)}` : '';
+          await spotifyFetch(`/me/player/seek?position_ms=${targetMs}${qs}`, { method: 'PUT' });
+        } catch {}
+      }
+    });
+
+    // Demo button showing how Loop Lock catches Spotify turning repeat off
+    els.simResetBtn.addEventListener('click', () => {
+      if (state.loopMode === 'off') {
+        showToast('Turn Loop Lock on first (bottom right button)');
+        return;
+      }
+      showToast('Simulated Spotify turning repeat OFF...');
+      setTimeout(() => enforceLoopLock(true), 650);
+    });
+
+    // Connect Modal
+    els.connectBtn.addEventListener('click', () => {
+      els.redirectUriField.value = getCleanRedirectUri();
+      els.clientIdInput.value = state.clientId;
+      els.envWarning.classList.toggle('hidden', isValidOAuthHost());
+      els.connectModal.classList.remove('hidden');
+    });
+    els.closeConnectModal.addEventListener('click', () => els.connectModal.classList.add('hidden'));
+    els.connectModal.addEventListener('click', e => {
+      if (e.target === els.connectModal) els.connectModal.classList.add('hidden');
+    });
+
+    els.copyRedirectBtn.addEventListener('click', () => {
+      const val = els.redirectUriField.value;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(val).then(() => showToast('Redirect URI copied')).catch(() => fallbackCopy(val));
+      } else {
+        fallbackCopy(val);
+      }
+    });
+
+    function fallbackCopy(text) {
+      els.redirectUriField.select();
+      try {
+        document.execCommand('copy');
+        showToast('Redirect URI copied');
+      } catch {
+        showToast('Select and copy the URL manually');
+      }
+    }
+
+    els.startOAuthBtn.addEventListener('click', startSpotifyOAuth);
+
+    els.disconnectBtn.addEventListener('click', () => {
+      ['cp_access_token', 'cp_token_expires', 'cp_refresh_token', 'cp_user_id', 'cp_user_name'].forEach(k => storage.remove(k));
+      state.accessToken = '';
+      state.mode = 'demo';
+      state.playlists = DEMO_PLAYLISTS;
+      if (state.livePollTimer) clearInterval(state.livePollTimer);
+      els.connectBtnText.textContent = 'Connect';
+      els.disconnectBtn.classList.add('hidden');
+      els.connectModal.classList.add('hidden');
+      openPlaylistsView();
+      showToast('Logged out · Switched to Demo Mode');
+    });
+
+    // Device Picker Modal
+    els.deviceBtn.addEventListener('click', () => {
+      renderDeviceModalList();
+      els.deviceModal.classList.remove('hidden');
+      if (state.mode === 'live') refreshDevices();
+    });
+    els.closeDeviceModal.addEventListener('click', () => els.deviceModal.classList.add('hidden'));
+    els.deviceModal.addEventListener('click', e => {
+      if (e.target === els.deviceModal) els.deviceModal.classList.add('hidden');
+    });
+    els.refreshDevicesBtn.addEventListener('click', () => {
+      refreshDevices();
+      showToast('Devices refreshed');
+    });
+    els.deviceList.addEventListener('click', e => {
+      const btn = e.target.closest('[data-select-device]');
+      if (!btn) return;
+      const id = btn.getAttribute('data-select-device');
+      const dev = state.devices.find(d => d.id === id);
+      if (dev) {
+        state.selectedDeviceId = dev.id;
+        els.deviceLabel.textContent = dev.name;
+        els.deviceModal.classList.add('hidden');
+        showToast(`Output: ${dev.name}`);
+      }
+    });
+
+    // Re-enforce Loop Lock whenever user returns to the browser tab on S23 Ultra
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && state.mode === 'live') {
+        syncLivePlayerState();
+      }
+    });
+
+    // =========================================================================
+    // Bootstrap
+    // =========================================================================
+    (async function init() {
+      const justAuthed = await handleOAuthCallback();
+      if (justAuthed || (state.accessToken && isValidOAuthHost())) {
+        await initLiveMode();
+      } else {
+        renderAll();
+      }
+    })();
+  </script>
+</body>
+</html>
